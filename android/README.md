@@ -130,8 +130,8 @@ None of these touches a phone. What only a phone can show is marked "unproven" i
 ### On an emulator
 
 `app/src/androidTest` and `emulator/run.py` run the real app on plain Android: Keystore, Device Owner, VPN, camera,
-microphone, full-screen alert. `../docs/DEVICE-TESTS.md` lists what that covers and what it cannot. **They have been
-compiled, and never run**: the job `android-emulator` in `../.github/workflows/ci.yml` will be the first to run them.
+microphone, full-screen alert. `../docs/DEVICE-TESTS.md` lists what that covers and what it cannot. The job
+`android-emulator` in `../.github/workflows/ci.yml` runs them after every change.
 
 Android lets an app under test do things from the background that it refuses otherwise. A test inside the app therefore
 cannot show that an SOS records with the display off. So `run.py` starts the app as a person would, taps and holds the

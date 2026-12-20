@@ -221,9 +221,8 @@ SOS: for those tests tell the other parent first, and end it from a parent's pho
 
 ## What an emulator covers
 
-**These emulator tests have never been run.** They were written and compiled on a computer without an emulator. They run
-for the first time when this repository is next built on GitHub, in the job "Android on an emulator". Until that job has
-passed, they prove nothing, and some of them may need correcting first.
+These tests run on GitHub after every change, in the job "Android on an emulator". Look there for the latest result before
+you trust this table: they first passed on 20 December 2026. They are no substitute for the tests above.
 
 The job uses plain Android 16, makes Homeward Device Owner, and lets it talk to the real relay. The numbers are those of
 the tests above. "Partly" means that the rest of that test still needs a phone.

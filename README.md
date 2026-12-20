@@ -4,7 +4,7 @@ A family safety app for phones running [GrapheneOS](https://grapheneos.org). It 
 and no company's cloud: your family's phones talk through a small server that you run, which cannot
 read what they send.
 
-> **Status: new, and not yet proven on real phones.** The automated tests run on computers.
+> **Status: new, and not yet proven on real phones.** The automated tests run on computers and on an emulator with plain Android.
 > Do the tests in [docs/DEVICE-TESTS.md](docs/DEVICE-TESTS.md) on your own phones before anyone relies on
 > Homeward. It is an addition to teaching a child to call 999, not a replacement for it.
 
