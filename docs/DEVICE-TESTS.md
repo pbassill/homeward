@@ -1,8 +1,9 @@
 # Tests on a real phone
 
-Homeward's automated tests run on a computer. They show that the app makes the right decisions and gives
-Android the right instructions. They cannot show what a real phone then does. This page lists what is still
-**unproven**, as steps a parent can follow.
+Most of Homeward's automated tests run on a computer. They show that the app makes the right decisions and gives
+Android the right instructions. Some are written for an emulator, which is a pretend phone with plain Android: see
+[What an emulator covers](#what-an-emulator-covers). Neither can show what a real phone then does. This page lists
+what is still **unproven**, as steps a parent can follow.
 
 Nobody has run these tests yet. Until you have, treat each item as "should work", not "works".
 
@@ -216,6 +217,52 @@ SOS: for those tests tell the other parent first, and end it from a parent's pho
 | 11.8 | During a drill play the recording, and ring the other parent while it plays. Talk for a minute. | The picture goes on without sound, and a line says that sound is off during your call. Afterwards the sound comes back at the newest part. |
 | 11.9 | Press **Add a phone**, **Remove** and **Leave the family**, and cancel the question for the PIN each time. | Nothing is shown or changed. A fingerprint is not accepted. |
 | 11.10 | Add a phone to the family from one parent's phone. | The other parent's phone, and for a new parent each child's phone, say who was added, by whom and when, until somebody presses "I have seen this". |
+
+## What an emulator covers
+
+**These emulator tests have never been run.** They were written and compiled on a computer without an emulator. They run
+for the first time when this repository is next built on GitHub, in the job "Android on an emulator". Until that job has
+passed, they prove nothing, and some of them may need correcting first.
+
+The job uses plain Android 16, makes Homeward Device Owner, and lets it talk to the real relay. The numbers are those of
+the tests above. "Partly" means that the rest of that test still needs a phone.
+
+| What the emulator checks | Tests above |
+| - | - |
+| Homeward gives itself location, camera, microphone, notifications and texts, and they cannot be taken away | 1.2 |
+| Every restriction is on, and the ones that would touch calls, texts or sharing a location are not. The emulator asks Android for the list. It does not try each switch in Settings | 1.4, 1.5 and 1.7, partly |
+| Homeward cannot be uninstalled or stopped by force, and no app can be installed | 1.6; 6.1, partly |
+| The keys are in Android's Keystore and cannot be taken out. Messages and recordings are signed and sealed with them | - |
+| Internet on: other apps connect, and the name `one.one.one.one` is refused | 2.2 and 2.4, partly |
+| Internet off: another app and the computer's shell cannot connect, and Homeward can | 3.1 and 3.2, partly |
+| Internet off: the same right after Homeward is killed, and it comes back by itself | 3.7, partly |
+| Internet off: the same after a restart, before and after the PIN | 3.5, partly |
+| No other app can start an SOS, and opening the SOS page sends nothing | 9.2, partly |
+| Holding the button starts an SOS and turns the display off. Sound and video then keep arriving while it is dark. Each piece is sealed at the relay, opens for a parent, and plays to its end | 5.5 and 9.1, partly |
+| The SOS goes on after Homeward is killed | 5.6, partly |
+| The SOS goes on after a restart, before the PIN. Whether sound and video come back before the PIN is written down, not judged. After the PIN they must | 9.5, partly |
+| When a parent ends the SOS, the camera and the microphone stop | 11.5, partly |
+| The recovery code takes Homeward off. No restriction and no always-on VPN is left, other apps connect, and Homeward can be uninstalled | 7.8; 7.6, 7.7, 7.9 and 7.11, partly |
+| On a parent's phone that is locked with a PIN, a drill sounds the siren on the alarm channel and covers the lock screen. Answering stops the siren | 11.1, partly |
+| Android has a dialler for the button in the alert. The test only asks which app would open, for an ordinary number kept for drama. It opens no dialler and calls nobody | 11.3, partly |
+
+All of this still needs a real phone:
+
+- **GrapheneOS.** The emulator has plain Android. GrapheneOS has a Network permission, its own network location and its own
+  changes to what apps may do in the background (1.3, 3.11, 9.14, 10.6, and all of section 8).
+- **Vanadium.** The emulator does not have it. Nothing in section 4 is covered.
+- **A real camera and microphone.** The emulator's camera shows a drawn picture and its microphone hears silence. Whether a
+  recording can be seen and heard, and how warm the phone gets, needs 9.1, 9.3, 9.4, 9.9 and 9.10.
+- **Real radios.** There is no mobile network, no text message, no call and no walk out of range. Sections 5 and 10, and
+  9.7 and 9.8, are not covered.
+- **The way to the relay.** Debug builds may use plain http only inside the phone, so the emulator's relay traffic goes
+  through the USB debugging link, around the block. That Homeward's own traffic may pass the block is checked apart from
+  that, with a small connection under Homeward's name. Only 5.4 to 5.7 show both together.
+- **Time.** The job lasts minutes. Overnight, a low battery and Doze are not covered (2.7, 3.6, 10.2, 10.3).
+- **Lock down.** It turns off the USB debugging that the job depends on, so it is not used (7.4, 7.5).
+- **Do Not Disturb, silent mode, and a parent's phone that has restarted** (11.1, 11.2, 11.7).
+
+A pass on the emulator is a reason to expect a pass on the phone. It is never a reason to leave a test on this page out.
 
 ## What no test here can prove
 

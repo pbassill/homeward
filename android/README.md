@@ -7,7 +7,7 @@ first. This file is for people working on the code.
 
 You need JDK 21 and the Android SDK (platform 37.2). Set `ANDROID_HOME`, or put `sdk.dir` in `local.properties`.
 
-    ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+    ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest
 
 - **Debug** builds are `testOnly`, so install them with `adb install -t`. A debug build that is Device Owner can be
   removed with `adb shell dpm remove-active-admin io.github.pbassill.homeward/.guard.AdminReceiver`. A release build
@@ -24,7 +24,7 @@ record the new files, look at what changed, and commit it together with the vers
 `GRADLE_USER_HOME`: Gradle does not record some of the files that it already has, and a fresh computer then refuses them.
 
     export GRADLE_USER_HOME=$(mktemp -d)
-    ./gradlew --write-verification-metadata sha256 :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug
+    ./gradlew --write-verification-metadata sha256 :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest
     ./gradlew --write-verification-metadata sha256 --init-script gradle/other-computers.init.gradle.kts :app:toolsForOtherComputers
 
 The checksums say that the files have not changed since. They do not say that the files were good. Two things are not
@@ -125,7 +125,25 @@ against the relay itself. It starts and stops the program by itself, and is skip
     (cd ../relay && go build -o /tmp/homeward-relay ./cmd/homeward-relay)
     HOMEWARD_RELAY_BIN=/tmp/homeward-relay ./gradlew :app:testDebugUnitTest --tests '*RealRelayTest'
 
-No test here touches a phone. What only a phone can show is marked "unproven" in the architecture document.
+None of these touches a phone. What only a phone can show is marked "unproven" in the architecture document.
+
+### On an emulator
+
+`app/src/androidTest` and `emulator/run.py` run the real app on plain Android: Keystore, Device Owner, VPN, camera,
+microphone, full-screen alert. `../docs/DEVICE-TESTS.md` lists what that covers and what it cannot. **They have been
+compiled, and never run**: the job `android-emulator` in `../.github/workflows/ci.yml` will be the first to run them.
+
+Android lets an app under test do things from the background that it refuses otherwise. A test inside the app therefore
+cannot show that an SOS records with the display off. So `run.py` starts the app as a person would, taps and holds the
+button, kills the app, restarts the emulator, and watches from outside. It calls the tests marked `@OrderedStep` in
+between, to pair, and to read as a parent what arrived. They make no sense alone, and an ordinary test run leaves them out.
+
+`run.py` needs `adb`, the relay, and an emulator with a plain AOSP image (`system-images;android-36;default;x86_64`). The
+commands are in the workflow. **Never use it on a phone**: it refuses anything that is not an emulator, because it deletes
+Homeward's data, makes it Device Owner and changes the PIN.
+
+`Outsider` is another app, as far as Android can tell. It is in Java because the build leaves out of the test app every
+library that Homeward has, Kotlin's included. If you change a text on a button that `run.py` presses, change it there too.
 
 ## How the link works
 

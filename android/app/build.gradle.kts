@@ -27,6 +27,9 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The ordered steps make sense only in the order, and with the preparations, of emulator/run.py.
+        testInstrumentationRunnerArguments["notAnnotation"] = "io.github.pbassill.homeward.device.OrderedStep"
     }
 
     signingConfigs {
@@ -132,4 +135,8 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    // For an emulator or a phone: see "On an emulator" in README.md.
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }

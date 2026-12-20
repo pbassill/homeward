@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For the test app only. Nothing here reaches the app that families install. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application>
+        <!-- Runs in a process, and under a user id, of its own: to the phone it is simply another app. Only a
+             computer connected with adb holds DUMP. It must also answer before the first unlock. -->
+        <provider
+            android:name="io.github.pbassill.homeward.device.Outsider"
+            android:authorities="io.github.pbassill.homeward.test.outsider"
+            android:directBootAware="true"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>
