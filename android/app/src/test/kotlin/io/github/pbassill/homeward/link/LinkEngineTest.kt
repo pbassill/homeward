@@ -243,9 +243,10 @@ class LinkEngineTest {
         phone.start()
         waitUntil("the relay has a roster that it can check") { relay.roster?.by == family.parent1.id && relay.roster != before }
         waitUntil("and this phone holds the same one") { phone.store.identity.value?.signedRoster == relay.roster }
-        assertEquals(4L, phone.store.info.value?.rosterVersion)
         assertEquals(third.devices.map { it.id }, phone.store.identity.value?.roster?.devices?.map { it.id })
-        assertEquals(false, phone.stuck)
+        // Both follow a moment after it is saved.
+        waitUntil("the app sees it") { phone.store.info.value?.rosterVersion == 4L }
+        waitUntil("and nothing is stuck") { phone.stuck == false }
     }
 
     @Test
