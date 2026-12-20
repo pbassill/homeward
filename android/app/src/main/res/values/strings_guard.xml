@@ -1,4 +1,136 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Text for guard/. Begin each name with the package it belongs to. -->
 <resources>
+    <!-- The notification of the internet rules -->
+    <string name="guard_channel">Internet rules</string>
+    <string name="guard_notice_title">Homeward looks after the internet here</string>
+    <string name="guard_notice_on">The internet is on</string>
+    <string name="guard_notice_off">The internet is off. Calls, texts and SOS still work</string>
+    <string name="guard_notice_starting">Starting…</string>
+
+    <!-- Overview -->
+    <string name="guard_parents_title">For parents</string>
+    <string name="guard_parents_text">Set-up and checks for this phone. Change the internet times and websites on a parent\'s phone.</string>
+    <string name="guard_not_available">These controls are not available on this phone.</string>
+    <string name="guard_internet">Internet</string>
+    <string name="guard_internet_on">On</string>
+    <string name="guard_internet_off">Off</string>
+    <string name="guard_internet_unfiltered">On, and not filtered</string>
+    <string name="guard_internet_unknown">Not known yet</string>
+    <string name="guard_changes_at">Next change</string>
+    <string name="guard_installs_until">Apps can be installed until</string>
+    <string name="guard_steps">Set-up steps</string>
+    <string name="guard_step_done">Done</string>
+    <string name="guard_step_to_do">To do</string>
+    <string name="guard_problems">Needs attention</string>
+    <string name="guard_no_problems">Every protection that Homeward can check is in place.</string>
+    <string name="guard_check_again">Check again</string>
+    <string name="guard_release_link">Take Homeward off this phone</string>
+    <string name="guard_not_owner">Homeward does not control this phone, so it cannot set internet times or block websites. Set the phone up again, following the set-up guide.</string>
+    <string name="guard_released_text">Homeward no longer controls this phone. All its restrictions have been lifted.</string>
+
+    <!-- Recovery code -->
+    <string name="guard_recovery_title">Recovery code</string>
+    <string name="guard_recovery_text">This code takes Homeward off this phone, even with no internet. Without it, only erasing the phone might work. Homeward cannot show it again or send it to you.</string>
+    <string name="guard_recovery_make">Show me a code</string>
+    <string name="guard_recovery_write">Write this on paper now, and keep it where the children will not find it.</string>
+    <string name="guard_recovery_written">I have written it down</string>
+    <string name="guard_recovery_type">Type the code from your paper, to check it.</string>
+    <string name="guard_recovery_field">Recovery code</string>
+    <string name="guard_recovery_confirm">Check the code</string>
+    <string name="guard_recovery_mismatch">That is not the same code. Compare it with your paper, or make a new one.</string>
+    <string name="guard_recovery_again">Make a new code</string>
+    <string name="guard_recovery_not_saved">This phone could not save a code. Free some space, then try again.</string>
+    <string name="guard_recovery_done">The code is saved. Keep your paper safe.</string>
+
+    <!-- Settings by hand -->
+    <string name="guard_manual_title">Settings to make by hand</string>
+    <string name="guard_manual_text">No app can make or check these settings. Make each one, then tick it.</string>
+    <string name="guard_manual_lock">Screen lock</string>
+    <string name="guard_manual_lock_text">Settings, Security and privacy, Device unlock. Choose a PIN that the child knows. During an SOS the screen locks, and only the PIN opens it again.</string>
+    <string name="guard_manual_lock_missing">This phone has no screen lock yet.</string>
+    <string name="guard_manual_duress">No duress PIN</string>
+    <string name="guard_manual_duress_text">Settings, Security and privacy, Device unlock, Duress password. Leave it unset. Typing a duress PIN erases the phone at once.</string>
+    <string name="guard_manual_reboot">Auto reboot</string>
+    <string name="guard_manual_reboot_text">Settings, Security and privacy, Exploit protection, Auto reboot. Choose 72 hours, or off. After a restart, messages cannot be read until somebody enters the PIN.</string>
+    <string name="guard_manual_wifi">Wi-Fi stays on</string>
+    <string name="guard_manual_wifi_text">Settings, Network and internet, Internet, Network preferences. Set “Turn off Wi-Fi automatically” to Never.</string>
+    <string name="guard_manual_usb">USB port</string>
+    <string name="guard_manual_usb_text">Settings, Security and privacy, Exploit protection, USB-C port. Leave it on “Charging-only when locked”.</string>
+    <string name="guard_manual_network">Homeward may use the network</string>
+    <string name="guard_manual_network_text">Settings, Apps, Homeward, Permissions. Network must be allowed. Without it no SOS can be sent.</string>
+    <string name="guard_manual_updates">Updates</string>
+    <string name="guard_manual_updates_text">Settings, System, System update. Leave automatic updates on. Apps, and the browser too, can update only while you have opened an install window. Open one from a parent\'s phone about once a week.</string>
+
+    <!-- Browser check -->
+    <string name="guard_browser_title">Check the browser</string>
+    <string name="guard_browser_text">Homeward tells the Vanadium browser which websites it may open. Nobody promises that the browser will obey, so see for yourself.</string>
+    <string name="guard_browser_step_1">1. Close the browser completely, then open it and type this address:</string>
+    <string name="guard_browser_address" translatable="false">chrome://policy</string>
+    <string name="guard_browser_step_1_look">You should see URLBlocklist, URLAllowlist and IncognitoModeAvailability in the list, each with the status OK.</string>
+    <string name="guard_browser_open">Open the browser</string>
+    <string name="guard_browser_missing">The Vanadium browser is missing or switched off on this phone. Switch it on in Settings, then come back.</string>
+    <string name="guard_browser_step_2">2. Open a site that is not on your list. The browser should refuse to show it.</string>
+    <string name="guard_browser_test">Open a site that should be blocked</string>
+    <string name="guard_browser_step_3">3. Open a site that is on your list. It should work.</string>
+    <string name="guard_browser_saw_policy">I saw the rules in the list</string>
+    <string name="guard_browser_saw_block">The site was blocked</string>
+    <string name="guard_browser_saw_allowed">A site on my list opened</string>
+    <string name="guard_browser_confirm">Confirm</string>
+    <string name="guard_browser_failed">If any of these did not happen, do not confirm. On a parent\'s phone, turn on the stricter setting that applies your website list to every app.</string>
+    <string name="guard_browser_confirmed">You checked the browser on %1$s.</string>
+    <string name="guard_browser_changed">The browser has been updated since then. It is a good idea to check again.</string>
+    <string name="guard_browser_cannot_open">The browser did not open.</string>
+
+    <!-- Lock down -->
+    <string name="guard_lockdown_title">Lock down</string>
+    <string name="guard_lockdown_text">This is the last step. It turns off USB debugging, which somebody with a computer could use to get round Homeward. Finish everything that needs the computer first.</string>
+    <string name="guard_lockdown_needs_code">Save the recovery code first. After this step there may be no other way to take Homeward off without erasing the phone.</string>
+    <string name="guard_lockdown_button">Lock down</string>
+    <string name="guard_lockdown_failed">It did not work. USB debugging may still be on.</string>
+    <string name="guard_lockdown_done">This phone is locked down.</string>
+    <string name="guard_lockdown_undo_text">To update Homeward from a computer, allow USB debugging again. You will need the recovery code. Lock down again afterwards.</string>
+    <string name="guard_lockdown_undo">Allow USB debugging</string>
+    <string name="guard_lockdown_undo_failed">The code was right, but USB debugging could not be allowed. Try again.</string>
+
+    <!-- Release -->
+    <string name="guard_release_title">Take Homeward off</string>
+    <string name="guard_release_text">This lifts every restriction and gives up control of this phone. Internet times and website rules stop at once. It works without the internet. To control the phone again you would have to erase it and start from the beginning.</string>
+    <string name="guard_release_button">Lift every restriction</string>
+    <string name="guard_release_confirm">Lift every restriction on this phone now?</string>
+    <string name="guard_release_wrong">That code is not right. You can try again in %1$s.</string>
+    <string name="guard_release_incomplete">Some restrictions could not be lifted, so Homeward has kept control. Try again. The next time it will let go of the phone whatever is left.</string>
+    <string name="guard_release_left_over">Homeward has let go of the phone, but something may be left over. If a restriction stays, only erasing the phone will remove it.</string>
+    <string name="guard_release_next">Next, remove this phone from the family on a parent\'s phone. Then leave the family here. After that you can uninstall Homeward.</string>
+    <string name="guard_release_leave">Leave the family</string>
+    <string name="guard_release_leave_text">This phone will forget its messages and keys. SOS will stop working on it.</string>
+    <string name="guard_release_leave_failed">The family could not be removed from this phone. Try again.</string>
+
+    <!-- Problems -->
+    <string name="guard_problem_not_owner">Homeward does not control this phone.</string>
+    <string name="guard_problem_sensor_grants">Homeward may not give itself location, camera and microphone. The phone must be set up again.</string>
+    <string name="guard_problem_location_permission">Homeward may not use this phone\'s location.</string>
+    <string name="guard_problem_background_location">Homeward may use the location only while it is open.</string>
+    <string name="guard_problem_camera">Homeward may not use the camera, so an SOS would have no video.</string>
+    <string name="guard_problem_microphone">Homeward may not use the microphone, so an SOS would have no sound.</string>
+    <string name="guard_problem_notifications">Homeward may not show notifications.</string>
+    <string name="guard_problem_sms">Homeward may not send text messages, so an SOS cannot fall back on them.</string>
+    <string name="guard_problem_alarm">The phone will not let Homeward act at an exact time, so internet times may start late.</string>
+    <string name="guard_problem_restriction">At least one restriction is not as it should be.</string>
+    <string name="guard_problem_uninstall">Homeward could be uninstalled.</string>
+    <string name="guard_problem_force_stop">Homeward could be stopped in Settings.</string>
+    <string name="guard_problem_not_locked_down">USB debugging is not locked. Do the Lock down step when set-up is finished.</string>
+    <string name="guard_problem_recovery">No recovery code has been saved.</string>
+    <string name="guard_problem_policy">The last rules from a parent\'s phone were not valid. The rules before them are still in force.</string>
+    <string name="guard_problem_vpn_off">The internet filter is not running.</string>
+    <string name="guard_problem_vpn_not_kept">Android is not keeping the internet filter on.</string>
+    <string name="guard_problem_vpn_lockdown">The internet could not be switched fully on or off.</string>
+    <string name="guard_problem_private_dns">Private DNS could not be turned off. It can get round the filter.</string>
+    <string name="guard_problem_resolver">The service that filters adult sites does not answer, so websites and apps may not load.</string>
+    <string name="guard_problem_web_unconfirmed">Nobody has checked yet that the browser blocks websites.</string>
+    <string name="guard_problem_web_not_applied">The website rules could not be given to the browser or to another app.</string>
+    <string name="guard_problem_web_too_long">The website list is too long, so the list before it is still in force.</string>
+    <string name="guard_problem_installs">The block on installing apps is not as you set it.</string>
+    <string name="guard_problem_location_off">Location is off on this phone.</string>
+    <string name="guard_problem_battery">Android may put Homeward to sleep to save battery. Follow the battery step in the set-up guide.</string>
 </resources>
