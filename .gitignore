@@ -1,0 +1,28 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+*.apk
+*.aab
+*.idsig
+relay/bin/
+relay/homeward-relay
+relay/*.exe
+
+# Local machine and secrets: never commit
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+.env
+!.env.example
+data/
+
+# Editors
+.idea/
+*.iml
+.vscode/
+.DS_Store
