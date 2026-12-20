@@ -30,6 +30,24 @@
     <!-- END guard permissions -->
 
     <!-- BEGIN sos, location, child permissions: the child team edits only between these two lines -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
     <!-- END sos, location, child permissions -->
 
     <!-- BEGIN parent, alert permissions: the parent team edits only between these two lines -->
@@ -125,6 +143,47 @@
         <!-- END guard -->
 
         <!-- BEGIN sos, location, child: the child team edits only between these two lines -->
+        <activity
+            android:name=".sos.SosActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard"
+            android:directBootAware="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true" />
+
+        <service
+            android:name=".sos.SosService"
+            android:directBootAware="true"
+            android:exported="false"
+            android:foregroundServiceType="camera|microphone|location" />
+
+        <!-- Exported so that Android can show the tile. Only Android holds this permission. -->
+        <service
+            android:name=".sos.SosTile"
+            android:directBootAware="true"
+            android:exported="true"
+            android:icon="@drawable/ic_sos"
+            android:label="@string/sos_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".sos.SosWidget"
+            android:exported="false"
+            android:label="@string/sos_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sos_info" />
+        </receiver>
         <!-- END sos, location, child -->
 
         <!-- BEGIN parent, alert: the parent team edits only between these two lines -->
