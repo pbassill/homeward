@@ -360,6 +360,54 @@ class AlertCentreTest {
     }
 
     @Test
+    fun `an end that the child's phone does not answer is sent again, until it would be heard from anyway`() = runTest {
+        val graph = graph()
+        graph.centre()
+        val ended = alert().copy(endedAt = clock.now(), endKnownAt = clock.now())
+        graph.save(ended)
+        pass(clock, 15_000)
+        assertEquals("it has a moment to answer", 0, graph.alerts.endedAgain.size)
+        pass(clock, 10_000)
+        assertEquals(1, graph.alerts.endedAgain.size)
+        pass(clock, 50_000)
+        assertEquals("at most once a minute", 1, graph.alerts.endedAgain.size)
+        pass(clock, 20_000)
+        assertEquals(2, graph.alerts.endedAgain.size)
+        pass(clock, 30 * 60_000)
+        val all = graph.alerts.endedAgain.size
+        assertTrue("$all", all in 4..6)
+        pass(clock, 2 * 60 * 60_000)
+        assertEquals("a phone that is off is not asked for ever", all, graph.alerts.endedAgain.size)
+    }
+
+    @Test
+    fun `a phone that is heard again after a long silence is soon asked to stop`() = runTest {
+        val graph = graph()
+        graph.centre()
+        val ended = alert().copy(endedAt = clock.now(), endKnownAt = clock.now())
+        graph.save(ended)
+        pass(clock, 16 * 60_000)
+        val inSilence = graph.alerts.endedAgain.size
+        graph.save(ended.copy(recordingAt = clock.now()))
+        pass(clock, 65_000)
+        assertEquals(inSilence + 1, graph.alerts.endedAgain.size)
+        graph.save(ended.copy(recordingAt = clock.now()))
+        pass(clock, 65_000)
+        assertEquals("and again a minute later", inSilence + 2, graph.alerts.endedAgain.size)
+    }
+
+    @Test
+    fun `nothing is asked of a phone that has answered, or has left the family`() = runTest {
+        val graph = graph()
+        graph.centre()
+        val ended = alert().copy(endedAt = clock.now(), endKnownAt = clock.now())
+        graph.save(ended.copy(stoppedAt = clock.now() + 1))
+        graph.save(ended.copy(sosId = Ids.random(), child = Ids.random()))
+        pass(clock, 5 * 60_000)
+        assertEquals(emptyList<String>(), graph.alerts.endedAgain)
+    }
+
+    @Test
     fun `the siren test says when Do Not Disturb would mute it`() = runTest {
         val centre = graph().centre()
         output.muted = true

@@ -25,12 +25,14 @@ import io.github.pbassill.homeward.core.policy.Schedule
 import io.github.pbassill.homeward.core.protocol.Address
 import io.github.pbassill.homeward.core.protocol.FilterState
 import io.github.pbassill.homeward.core.protocol.Payload
+import io.github.pbassill.homeward.core.protocol.PayloadType
 import io.github.pbassill.homeward.core.protocol.StatusProblem
 import io.github.pbassill.homeward.sos.ChildApp
 import io.github.pbassill.homeward.sos.START
 import io.github.pbassill.homeward.sos.SosActivity
 import io.github.pbassill.homeward.ui.HomewardTheme
 import io.github.pbassill.homeward.ui.LocalGraph
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -245,6 +247,20 @@ class ChildTest {
         graph.link.failure = null
         app.pass(60_000)
         assertTrue(graph.link.sent.any { it.isStatus() })
+    }
+
+    @Test
+    fun `every end is answered, even one that changes nothing here`() {
+        app.startFeature()
+        app.pass(3_001)
+        val before = statuses().size
+        repeat(2) { again ->
+            val end = Incoming(Ids.random(), parent, graph.family.info.value!!.self.id, START, START, Payload.SosEnd(Ids.random(), START))
+            graph.scope.launch { ChildFeature.handlers(graph).getValue(PayloadType.SOS_END).handle(end) }
+            app.pass(100)
+            assertEquals("a parent's phone may have missed the last answer", before + 1 + again, statuses().size)
+            assertNull(statuses().last().sos)
+        }
     }
 
     private fun FakeLink.Sent.isStatus() = payload is Payload.Status

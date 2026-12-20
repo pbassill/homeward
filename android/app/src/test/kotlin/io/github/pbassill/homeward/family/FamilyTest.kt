@@ -26,9 +26,11 @@ import io.github.pbassill.homeward.core.crypto.ContentKeys
 import io.github.pbassill.homeward.core.crypto.P256
 import io.github.pbassill.homeward.core.crypto.ParentsKey
 import io.github.pbassill.homeward.core.encoding.B64u
+import io.github.pbassill.homeward.core.encoding.HomewardJson
 import io.github.pbassill.homeward.core.encoding.Ids
 import io.github.pbassill.homeward.core.policy.Policy
 import io.github.pbassill.homeward.core.protocol.Address
+import io.github.pbassill.homeward.core.protocol.Envelope
 import io.github.pbassill.homeward.core.protocol.EnvelopeCrypto
 import io.github.pbassill.homeward.core.protocol.MediaTrack
 import io.github.pbassill.homeward.core.protocol.PairingCode
@@ -57,6 +59,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -392,6 +395,35 @@ open class FamilyTest {
     }
 
     @Test
+    fun `a parents' copy of the end that is slow to go does not hide the child's answer`() = inFamily {
+        assumeTrue("the relay has to be slow when told to", realRelay == null)
+        raise()
+        relay.interfere = { request ->
+            if (request.isPost(from = parent2.id, to = Address.PARENTS)) Thread.sleep(8_000)
+            null
+        }
+        assertTrue(parent2.parts.alerts.end(checkNotNull(parent2.alert)))
+        // Before any phone would ask again.
+        until("the child's phone has confirmed it to the other parent", millis = 20_000) { parent1.alert?.stopping == Stopping.CONFIRMED }
+        relay.interfere = { null }
+        until("and to the one who ended it") { parent2.alert?.stopping == Stopping.CONFIRMED }
+    }
+
+    @Test
+    fun `an answer that was lost is asked for again`() = inFamily {
+        assumeTrue("the relay has to lose a message when told to", realRelay == null)
+        raise()
+        relay.loses = { it.from == child.id && it.to == Address.PARENTS }
+        assertTrue(parent1.parts.alerts.end(checkNotNull(parent1.alert)))
+        until("it has stopped") { childSos == null && child.hardware.inUse == 0 && parents.all { it.alert?.isActive == false } }
+        // Time for everything it says of its own accord to be lost.
+        delay(8_000)
+        assertTrue("nobody has heard", parents.all { it.alert?.stopping == Stopping.WAITING })
+        relay.loses = { false }
+        until("the child's phone has confirmed it to both") { parents.all { it.alert?.stopping == Stopping.CONFIRMED } }
+    }
+
+    @Test
     fun `practice ends by itself, and the parents learn it from the child's phone`() = inFamily {
         raise(drill = true)
         jump(SosMachine.PRACTICE_MILLIS)
@@ -448,6 +480,12 @@ open class FamilyTest {
     }
 
     // What the tests share
+
+    private fun RecordedRequest.isPost(from: String, to: String): Boolean {
+        if (method != "POST" || !url.encodedPath.endsWith("/envelopes")) return false
+        val envelope = HomewardJson.decodeFromString(Envelope.serializer(), checkNotNull(body).utf8())
+        return envelope.from == from && envelope.to == to
+    }
 
     protected fun newPhone() = Phone(app, folder.newFolder()).also { it.start() }
 

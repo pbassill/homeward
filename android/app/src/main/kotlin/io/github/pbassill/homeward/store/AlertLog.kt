@@ -48,12 +48,11 @@ class AlertLog(
         val earlier = known.filter { old ->
             old.isActive && old.sosId != sosId && wanted.any { it.child == old.child && it.receivedAt >= old.receivedAt }
         }
-        // The child's phone first: it is the one that has to stop.
+        val ids = listOf(sosId) + earlier.map { it.sosId }
+        // The parents' copies first: what the child's phone answers counts only if the relay gets it after them.
+        ids.forEach { link().send(Payload.SosEnd(it, now), Address.PARENTS) }
         (wanted + earlier).forEach { link().send(Payload.SosEnd(it.sosId, now), it.child) }
-        for (id in listOf(sosId) + earlier.map { it.sosId }) {
-            link().send(Payload.SosEnd(id, now), Address.PARENTS)
-            changeAny(id) { it.endedOnce(now, self, knownAt = now - link().clockAhead.value) }
-        }
+        for (id in ids) changeAny(id) { it.endedOnce(now, self, knownAt = now - link().clockAhead.value) }
     }
 
     override suspend fun endAgain(sosId: String) {

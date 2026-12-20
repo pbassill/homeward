@@ -39,7 +39,11 @@ object ChildFeature : Feature {
 
     /** Nothing here, or anywhere, starts an SOS because of a message. */
     override fun handlers(graph: Graph): Map<PayloadType, PayloadHandler> = mapOf(
-        PayloadType.SOS_END to onChild(graph) { parts(graph).sos.onEnd(it) },
+        PayloadType.SOS_END to onChild(graph) {
+            parts(graph).sos.onEnd(it)
+            // Every time, because a parent asks again when the answer did not reach it.
+            parts(graph).status.answer()
+        },
         PayloadType.WATCH to onChild(graph) { (graph.location as? ChildLocation)?.onWatch(it) },
         PayloadType.POLICY to onChild(graph) {
             parts(graph).rules.onPolicy(it)

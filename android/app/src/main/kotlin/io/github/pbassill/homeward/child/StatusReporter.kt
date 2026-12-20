@@ -17,9 +17,11 @@ import io.github.pbassill.homeward.core.protocol.StatusProblem
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What the parents should know about this phone. */
@@ -40,20 +42,32 @@ class StatusReporter(context: Context, private val graph: Graph) {
     /** What the parents were last told about an SOS. They wait for it, so any change of it goes at once. */
     private var told: SosNow? = null
 
+    /** How many times a parent has asked, and how many of those have been answered. */
+    private val asked = MutableStateFlow(0)
+    private var answered = 0
+
+    /** Says at once how things are, although nothing may have changed: a parent may have missed it. */
+    fun answer() = asked.update { it + 1 }
+
     fun start() {
         graph.scope.launch {
             combine(
                 graph.family.info, graph.guard.health, graph.problems.current, graph.sosState.active,
             ) { family, health, problems, sos ->
                 if (family?.self?.role == Role.CHILD) conditionOf(health, problems, sos) else null
-            }.distinctUntilChanged().collectLatest { condition -> if (condition != null) keepSending(condition) }
+            }.combine(asked, ::Pair).distinctUntilChanged()
+                .collectLatest { (condition, asked) -> if (condition != null) keepSending(condition, asked) }
         }
     }
 
-    private suspend fun keepSending(condition: Condition) {
+    private suspend fun keepSending(condition: Condition, asked: Int) {
         // Several things often change at once, above all at a start.
-        if (condition.sos == told) delay(SETTLE_MILLIS)
-        while (true) delay(if (send(condition)) REPEAT_MILLIS else RETRY_MILLIS)
+        if (condition.sos == told && asked == answered) delay(SETTLE_MILLIS)
+        while (true) {
+            val sent = send(condition)
+            if (sent) answered = asked
+            delay(if (sent) REPEAT_MILLIS else RETRY_MILLIS)
+        }
     }
 
     private suspend fun send(condition: Condition): Boolean = try {

@@ -225,12 +225,16 @@ and an `sos.end` for an older `sosId` changes nothing. A drill never replaces a 
 the new `sos.start` is a new alert, whatever became of the earlier one. When a parent ends it, the phone also
 sends `sos.end` for every earlier SOS from that child that has not ended.
 
-**An SOS is over when the child's phone says so.** The child sends `status` at once whenever `sos` changes. A
+**An SOS is over when the child's phone says so.** The child sends `status` at once whenever `sos` changes, and
+after every `sos.end` from a parent, even one that changes nothing. A parent who ends an SOS sends `sos.end` to
+`parents` first and then to the child, so that the answer reaches the relay after both. A
 parent's phone calls an ended SOS confirmed when the relay has received a `status` after the `sos.end` that does not
 name its `sosId`. Until then it says that the phone has not confirmed. If the relay received a `status` that names the
 `sosId`, or an `sos.location` for it, after the `sos.end`, then the phone is still recording. Every parent's phone
 then says so and sends `sos.end` to the child again, with a new envelope `id`, at most once a minute. The
-first one may have expired, or gone with the phone of the parent who sent it. `status` alone never ends a real SOS.
+first one may have expired, or gone with the phone of the parent who sent it. If there is no such sign and no
+confirmation 20 seconds after the end, a parent's phone also asks again, at most once a minute, until half an
+hour after the end: an answer can be lost, or come too early to count. `status` alone never ends a real SOS.
 
 **`watch` must be fresh**, because a relay could replay old ones to drain a child's battery. The child ignores a
 `watch` whose `ts` is more than 10 minutes from its own clock, or not higher than the last one it accepted

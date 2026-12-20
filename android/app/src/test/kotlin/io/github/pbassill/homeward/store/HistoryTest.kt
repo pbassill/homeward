@@ -108,7 +108,8 @@ class HistoryTest {
         assertEquals(setOf(family.parent2.id), log.alerts.value.single().seenBy)
         log.end(sosId)
         assertFalse(log.alerts.value.single().isActive)
-        assertEquals(listOf(family.child1.id, Address.PARENTS), link.sent.map { it.to })
+        // The child's answer counts only if the relay gets it after the parents' copy, so that one has to go first.
+        assertEquals(listOf(Address.PARENTS, family.child1.id), link.sent.map { it.to })
     }
 
     @Test

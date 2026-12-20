@@ -165,8 +165,8 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
 
     private suspend fun endUnsaved(alert: Alert) {
         val end = Payload.SosEnd(alert.sosId, graph.clock.now())
-        graph.link.send(end, alert.child)
         graph.link.send(end, Address.PARENTS)
+        graph.link.send(end, alert.child)
         val ended = alert.copy(endedAt = end.endedAt, endedBy = graph.family.info.value?.self?.id, endKnownAt = graph.relayNow())
         unsaved.update { it + (alert.key to ended) }
     }
@@ -223,26 +223,42 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
         if (ringing.any { opened.add(it.key) }) attempt("open the alert screen") { output.openScreen() }
         all.filter { !it.isActive }.forEach { finish(it, self?.id) }
         val untold = active.filter { it.key in seen.value && !tellOthers(it, self?.id) }
-        val unstopped = all.filter { it.stopping == Stopping.STILL_RECORDING && !stopAgain(it) }
+        val unstopped = all.filter { !stopAgain(it) }
         ringing.isNotEmpty() || sealed || waiting.isNotEmpty() || untold.isNotEmpty() || unstopped.isNotEmpty()
     }
 
-    private class EndedAgain(val because: Long, val at: Long, val wait: Long)
+    private class EndedAgain(val because: Long, val at: Long, val wait: Long, val inSilence: Boolean)
 
     /**
-     * The child's phone is still recording although a parent has ended the SOS: the end may have run out, or gone
-     * with the phone of the parent who sent it. Each new sign of recording gets one more, at most once a minute and
-     * then less often. Returns false if there is one still to send.
+     * Asks the child's phone to stop once more if a parent has ended the SOS and it goes on recording, or says
+     * nothing. The end may have run out, or gone with the phone of the parent who sent it, and an answer can be lost
+     * or come too early to count. At most once a minute and then less often. Returns false if there is more to do.
      */
     private suspend fun stopAgain(alert: Alert): Boolean {
-        val sign = alert.recordingAt ?: return true
+        val sign = alert.recordingAt ?: 0
         val last = endedAgain[alert.key]
-        if (last != null && sign <= last.because) return true
+        when (alert.stopping) {
+            Stopping.NOT_ASKED, Stopping.CONFIRMED -> return true
+            // One for each new sign of recording.
+            Stopping.STILL_RECORDING -> if (last != null && sign <= last.because) return true
+            Stopping.WAITING -> {
+                if (graph.family.info.value?.children.orEmpty().none { it.id == alert.child }) return true
+                val waited = graph.relayNow() - (alert.endKnownAt ?: return true)
+                // By then a phone that is on has sent its status anyway, and one that is off gets the first end.
+                if (waited > UNANSWERED_MILLIS) return true
+                if (waited < ANSWER_MILLIS) return false
+            }
+        }
         val now = graph.clock.elapsed()
-        if (last != null && now - last.at < last.wait) return false
+        val silent = alert.stopping == Stopping.WAITING
+        // A phone that is heard again after a silence is likely to answer, so the long waits are over.
+        val afresh = last == null || (last.inSilence && !silent)
+        if (last != null && now - last.at < (if (afresh) END_AGAIN_MILLIS else last.wait)) return false
         if (attempt("end the SOS again") { graph.alerts.endAgain(alert.sosId) } == null) return false
-        endedAgain[alert.key] = EndedAgain(sign, now, if (last == null) END_AGAIN_MILLIS else minOf(last.wait * 2, END_AGAIN_LONGEST_MILLIS))
-        return true
+        val wait = if (last == null || afresh) END_AGAIN_MILLIS else minOf(last.wait * 2, END_AGAIN_LONGEST_MILLIS)
+        endedAgain[alert.key] = EndedAgain(sign, now, wait, silent)
+        // A sign of recording wakes this up. Silence does not.
+        return !silent
     }
 
     private suspend fun finish(alert: Alert, self: String?) {
@@ -316,6 +332,10 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
         const val SETTLE_MILLIS = 5_000L
         const val OLD_MILLIS = 10 * 60_000L
         private const val TELL_AGAIN_MILLIS = 5_000L
+
+        /** How long the child's phone has to say that it has stopped, and how long it is asked. */
+        private const val ANSWER_MILLIS = 20_000L
+        private const val UNANSWERED_MILLIS = 30 * 60_000L
 
         /** PROTOCOL 6: at most once a minute. */
         const val END_AGAIN_MILLIS = 60_000L
