@@ -77,6 +77,16 @@ class Report:
         self._add("FAIL", f"{part} stopped early", str(error))
         self._picture()
 
+    def record(self, name, *commands):
+        """Keeps what Android says about itself, for a failure that the log does not explain."""
+        with open(self.keep / f"{name}.txt", "w", encoding="utf-8") as out:
+            for command in commands:
+                try:
+                    text = shell(command)
+                except (OSError, subprocess.SubprocessError) as e:
+                    text = str(e)
+                out.write(f"$ {command}\n{text}\n\n")
+
     def part(self, name):
         self._add("", name, "")
 
@@ -416,7 +426,22 @@ def wake_and_answer(report):
 
     report.check("The siren sounds, on the alarm channel", until(60, siren_sounds))
     # Android's own interface may be starting again just now. Homeward asks for the screen every 20 to 25 seconds.
-    report.check("The alert covers the lock screen", until(75, alert_is_up))
+    if not report.check("The alert covers the lock screen", until(75, alert_is_up)):
+        interface = "dumpsys activity service com.android.systemui/.SystemUIService"
+        report.record(
+            "why-no-alert",
+            # Its own list of what it can be asked, and then why it did or did not open the screen.
+            f"{interface} --list",
+            f"{interface} NotifInterruptLog",
+            f"{interface} NotifHeadsUpLog",
+            f"{interface} NotifLog",
+            f"{interface} VisualInterruptionDecisionProviderImpl",
+            f"{interface} NotificationInterruptStateProviderImpl",
+            f"appops get {APP}",
+            "dumpsys notification --noredact",
+            "dumpsys power",
+            "dumpsys window policy",
+        )
     report.check("The display comes on", until(10, lambda: not is_dark()))
     notice = shell("dumpsys notification --noredact")
     report.check("The notification asks for the full screen", re.search(r"fullscreenIntent=PendingIntent", notice, re.I))
@@ -619,7 +644,7 @@ class Logs:
     def start(self):
         self.stop()
         with open(self.path, "ab") as out:
-            self.process = subprocess.Popen(["adb", "logcat", "-b", "main,system,crash"], stdout=out, stderr=subprocess.STDOUT)
+            self.process = subprocess.Popen(["adb", "logcat", "-b", "main,system,crash,events"], stdout=out, stderr=subprocess.STDOUT)
 
     def stop(self):
         if self.process:
