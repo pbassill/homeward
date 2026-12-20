@@ -146,7 +146,7 @@ this sends `sos.safe`. Only a parent ends a real SOS. **Holding the button again
 last time starts a new SOS in place of the old one, so that parents who have answered are called again (PROTOCOL 6).
 
 A **drill** uses the same parts, marked as a drill on the parents' phones, so the family can practise. It differs in
-three ways: the child's phone shows that practice is running and can stop it, it ends by itself after ten minutes, and
+three ways: the child's phone shows that practice is running and can stop it, it ends by itself after five minutes, and
 it does not go on after a restart. A real SOS always replaces it.
 
 `lockNow()` plays the screen locking sound if that is on. An app cannot switch it off without changing the

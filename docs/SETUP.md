@@ -85,7 +85,7 @@ You also need `adb`, from Google's [platform tools](https://developer.android.co
 - **After each GrapheneOS update**, repeat the tests marked **(repeat)**, above all the website check.
 - **To update Homeward** after Lock down, use the recovery code under **Lock down** on the child's phone. For 30 minutes the computer can then
   install the new version. Lock down again afterwards.
-- **Every month or so**, do a drill. It ends by itself after ten minutes.
+- **Every month or so**, do a drill. It ends by itself after five minutes.
 - **If a phone is lost**, remove it under **Family**. If it was lost unlocked, or if somebody may have photographed a pairing code, start a new
   family and pair every phone again: the keys in them never run out.
 - **If a parent's phone says that the family has changed** and you do not know why, remove the phone that was added, and ask the other parent.

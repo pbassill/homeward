@@ -16,6 +16,20 @@ You need JDK 21 and the Android SDK (platform 37.2). Set `ANDROID_HOME`, or put 
   `storeFile` (relative to `android/`), `storePassword`, `keyAlias` and `keyPassword`. Git ignores that file and
   keystores. Keep a copy somewhere safe: a phone only accepts updates signed with the same key.
 
+### Dependencies
+
+Gradle checks every library and build tool against `gradle/verification-metadata.xml`, and stops if one is not exactly the
+file that we used. Google's own groups come only from Google's repository, and nothing else does. After changing a version,
+record the new files, look at what changed, and commit it together with the version. Do it with an **empty**
+`GRADLE_USER_HOME`: Gradle does not record some of the files that it already has, and a fresh computer then refuses them.
+
+    export GRADLE_USER_HOME=$(mktemp -d)
+    ./gradlew --write-verification-metadata sha256 :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug
+    ./gradlew --write-verification-metadata sha256 --init-script gradle/other-computers.init.gradle.kts :app:toolsForOtherComputers
+
+The checksums say that the files have not changed since. They do not say that the files were good. Two things are not
+covered: Robolectric fetches its copy of Android by itself, for tests only, and the Android SDK comes from its own installer.
+
 ## Modules and packages
 
 `:core` is plain Kotlin: protocol, cryptography, policy clock, DNS, website lists and grid references. Its tests run

@@ -170,12 +170,12 @@ setting that phone up again.
 ## 9. The SOS on the child's phone
 
 Use a drill, unless the test says otherwise. A drill starts only from the practice button in Homeward, ends by itself
-after ten minutes, and ends when the phone restarts. The notification and the Quick Settings tile start a **real**
+after five minutes, and ends when the phone restarts. The notification and the Quick Settings tile start a **real**
 SOS: for those tests tell the other parent first, and end it from a parent's phone. **(repeat)**
 
 | # | Do this | You should see |
 | - | - | - |
-| 9.1 | Start a drill. Turn the display off, put the phone in a pocket and walk for nine minutes. | Sound and video keep arriving on the parents' phones, with no gap longer than about a minute. Play the last ones. |
+| 9.1 | Start a drill. Turn the display off, put the phone in a pocket and walk for four minutes. | Sound and video keep arriving on the parents' phones, with no gap longer than about a minute. Play the last ones. |
 | 9.2 | Lock the phone. Open the SOS page from the notification, then from the Quick Settings tile. Go back **without holding the button**. | The page opens each time without the PIN. Nothing is sent. |
 | 9.3 | During a drill, receive a call on the child's phone and talk for a minute. | The call works. The recording may be silent during it, and goes on afterwards. |
 | 9.4 | During a drill, open the camera app on the child's phone. | Video may stop. Sound and location go on, and video returns after the camera app is closed. |
@@ -185,7 +185,7 @@ SOS: for those tests tell the other parent first, and end it from a parent's pho
 | 9.8 | With numbers set for SOS texts, and Wi-Fi and mobile data off, start a drill. | After about 20 seconds a text arrives that says it is a drill. Look at the map link in it. |
 | 9.9 | Run a **real** SOS for 30 minutes on battery. | Write down the battery used, and whether the phone grew hot. |
 | 9.10 | Make every setting in **Settings to make by hand**. In a quiet room start a **real** SOS with the ringer on, and listen as the display goes dark. | No sound at all. If the phone clicks as it locks, the screen locking sound is still on. |
-| 9.11 | Start a drill and leave it alone. | The child's phone says that practice is running, with a button to stop it. It ends by itself after ten minutes, and the parents' phones say that it has stopped. Do it again with the button. |
+| 9.11 | Start a drill and leave it alone. | The child's phone says that practice is running, with a button to stop it. It ends by itself after five minutes, and the parents' phones say that it has stopped. Do it again with the button. |
 | 9.12 | Start a **real** SOS. Answer it on both parents' phones. Then hold the button on the child's phone again. | Both parents' phones sound again, as for a new SOS. |
 | 9.13 | Fill the child's phone until less than 1 GB is free, then start a drill. | The alert, the place and the sound arrive. Video may stop. The parents' phones name the problem. |
 | 9.14 | Turn the internet off from a parent's phone. Indoors, away from windows, restart the child's phone, unlock it, and start a drill. | A place arrives within about a minute, though its circle may be large. If none arrives, look at 3.11. Compare with the internet on. |
