@@ -34,15 +34,21 @@ class RelayApi(baseUrl: String, private val clients: RelayClients = RelayClients
     private val base: HttpUrl = "$baseUrl/".toHttpUrl()
 
     suspend fun challenge(request: ChallengeRequest): ChallengeReply =
-        post("v1/auth/challenge", null, ChallengeRequest.serializer(), request, ChallengeReply.serializer())
+        logIn("v1/auth/challenge", ChallengeRequest.serializer(), request, ChallengeReply.serializer())
 
     suspend fun session(request: SessionRequest): SessionReply =
-        post("v1/auth/session", null, SessionRequest.serializer(), request, SessionReply.serializer())
+        logIn("v1/auth/session", SessionRequest.serializer(), request, SessionReply.serializer())
 
     suspend fun createFamily(setupToken: String, roster: SignedRoster) =
         send(request("v1/families", setupToken).post(json(SignedRoster.serializer(), roster)))
 
     suspend fun roster(token: String): SignedRoster = get("v1/roster", token, SignedRoster.serializer())
+
+    /** Every roster after that version, oldest first. Only an empty list means that there are no more. */
+    suspend fun rosters(token: String, after: Long): RosterList {
+        val url = url("v1/rosters").newBuilder().addQueryParameter("after", after.toString()).build()
+        return read(Request.Builder().url(url).header("Authorization", "Bearer $token"), RosterList.serializer())
+    }
 
     suspend fun putRoster(token: String, roster: SignedRoster) =
         send(request("v1/roster", token).put(json(SignedRoster.serializer(), roster)))
@@ -125,15 +131,20 @@ class RelayApi(baseUrl: String, private val clients: RelayClients = RelayClients
 
     private suspend fun <T> get(path: String, token: String?, reply: KSerializer<T>): T = read(request(path, token).get(), reply)
 
-    private suspend fun <A, B> post(path: String, token: String?, ask: KSerializer<A>, value: A, reply: KSerializer<B>): B =
-        read(request(path, token).post(json(ask, value)), reply)
+    private suspend fun <A, B> logIn(path: String, ask: KSerializer<A>, value: A, reply: KSerializer<B>): B =
+        read(request(path, null).post(json(ask, value)), reply, client = clients.logIn)
 
     private suspend fun send(request: Request.Builder) {
         clients.ordinary.newCall(request.build()).await().use { refuseUnlessSuccessful(it) }
     }
 
-    private suspend fun <T> read(request: Request.Builder, reply: KSerializer<T>, accepted: Set<Int>? = null): T {
-        val call = clients.ordinary.newCall(request.build())
+    private suspend fun <T> read(
+        request: Request.Builder,
+        reply: KSerializer<T>,
+        accepted: Set<Int>? = null,
+        client: OkHttpClient = clients.ordinary,
+    ): T {
+        val call = client.newCall(request.build())
         return call.await().use { response ->
             if (accepted == null) refuseUnlessSuccessful(response) else refuseUnless(response, accepted)
             decode(reply, call.cancelling { response.body.source().readAtMost(MAX_JSON_BYTES) }.decodeToString())
@@ -233,10 +244,16 @@ class RelayClients {
         .callTimeout(0, TimeUnit.SECONDS)
         .build()
 
+    /** No limit on the whole: an upload that is cut off starts again from its first byte, for ever (PROTOCOL 8.4). */
     val media: OkHttpClient = ordinary.newBuilder()
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(5, TimeUnit.MINUTES)
+        .callTimeout(0, TimeUnit.SECONDS)
+        .build()
+
+    /** For logging in. An SOS may be waiting, so a relay that does not answer is asked again soon. */
+    val logIn: OkHttpClient = ordinary.newBuilder()
+        .callTimeout(12, TimeUnit.SECONDS)
         .build()
 
     /** Also stops calls under way, which would otherwise wait on the old network until they time out. */

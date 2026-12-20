@@ -7,15 +7,23 @@ import android.app.PendingIntent
 import android.content.Context
 import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.contract.Clock
+import io.github.pbassill.homeward.contract.DISAGREE_MILLIS
 import io.github.pbassill.homeward.contract.Family
 import io.github.pbassill.homeward.contract.Incoming
 import io.github.pbassill.homeward.contract.Notices
 import io.github.pbassill.homeward.core.protocol.Payload
 import io.github.pbassill.homeward.core.protocol.Role
 import io.github.pbassill.homeward.ui.MainActivity
+import kotlin.math.abs
 
 /** Tells a parent about messages from the other parent, and when a child presses "I'm OK". */
-class MessageNotices(private val app: Context, private val family: Family, private val clock: Clock) {
+class MessageNotices(
+    private val app: Context,
+    private val family: Family,
+    private val clock: Clock,
+    /** The time by the relay's clock: this phone's own may be wrong, and would make every message look old. */
+    private val relayNow: () -> Long,
+) {
     private val manager = app.getSystemService(NotificationManager::class.java)
 
     init {
@@ -39,9 +47,18 @@ class MessageNotices(private val app: Context, private val family: Family, priva
     fun onCheckIn(incoming: Incoming) {
         if (!isParent()) return
         val child = incoming.from.name ?: app.getString(R.string.alert_unknown_child)
-        val at = Times.at(incoming.receivedAt, clock.now())
+        val now = clock.now()
+        val pressed = (incoming.payload as Payload.CheckIn).at
+        val received = incoming.receivedAt
+        // What was pressed hours ago says nothing about now, so it must not be headed "is OK".
+        if (abs(received - pressed) > DISAGREE_MILLIS || relayNow() - received > FRESH_MILLIS) {
+            val title = app.getString(R.string.parent_notice_checkin_late, child)
+            val text = app.getString(R.string.parent_notice_checkin_late_text, Times.at(pressed, now), Times.at(received, now))
+            return post(incoming, CHECK_INS, title, text, Routes.HOME, CHECK_IN_ID)
+        }
         val title = app.getString(R.string.parent_notice_checkin, child)
-        post(incoming, CHECK_INS, title, app.getString(R.string.parent_notice_checkin_text, at), Routes.HOME, CHECK_IN_ID)
+        val text = app.getString(R.string.parent_notice_checkin_text, Times.at(pressed, now))
+        post(incoming, CHECK_INS, title, text, Routes.HOME, CHECK_IN_ID)
     }
 
     private fun post(incoming: Incoming, channel: String, title: String, text: String, route: String, id: Int) {
@@ -59,7 +76,7 @@ class MessageNotices(private val app: Context, private val family: Family, priva
                 PendingIntent.getActivity(app, route.hashCode(), MainActivity.intent(app, route), PendingIntent.FLAG_IMMUTABLE),
             )
         // A phone that was off, or has only just joined, receives old messages. Show them without a sound.
-        if (clock.now() - incoming.receivedAt > FRESH_MILLIS) {
+        if (relayNow() - incoming.receivedAt > FRESH_MILLIS) {
             builder.setGroup("parent-old").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         }
         manager.notify(incoming.id, id, builder.build())

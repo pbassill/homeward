@@ -134,7 +134,7 @@ class ParentLogicTest {
 
     @Test
     fun `messages are announced and old ones quietly`() {
-        val messages = MessageNotices(context, family, clock)
+        val messages = MessageNotices(context, family, clock, clock::now)
         messages.onMessage(incoming(Payload.Broadcast("Tea is ready", urgent = true)))
         messages.onMessage(incoming(Payload.Broadcast("Old news"), age = 3_600_000))
         val shown = notices.activeNotifications.associate { it.notification.extras.getString("android.text") to it.notification }
@@ -146,7 +146,7 @@ class ParentLogicTest {
 
     @Test
     fun `a child's phone shows none of the parents' notices`() {
-        MessageNotices(context, FakeFamily.of(Role.CHILD), clock).apply {
+        MessageNotices(context, FakeFamily.of(Role.CHILD), clock, clock::now).apply {
             onMessage(incoming(Payload.Broadcast("Hello")))
             onCheckIn(incoming(Payload.CheckIn(now)))
         }

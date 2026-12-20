@@ -46,6 +46,8 @@ class Sos(private val context: Context, private val graph: Graph, private val ha
 
     /** At every process start, before anything records. */
     fun onProcessStart() {
+        // Practice does not outlive a restart. It goes before anything can start the service for it.
+        graph.sosState.active.value?.takeIf { it.drill }?.let { graph.sosState.end(it.sosId) }
         keeper.purge()
         engine.resume()
     }

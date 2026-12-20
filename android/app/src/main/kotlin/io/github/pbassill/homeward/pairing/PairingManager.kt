@@ -5,6 +5,7 @@ import io.github.pbassill.homeward.contract.AddPhoneState
 import io.github.pbassill.homeward.contract.Clock
 import io.github.pbassill.homeward.contract.DeviceOwnership
 import io.github.pbassill.homeward.contract.Family
+import io.github.pbassill.homeward.contract.FamilyChange
 import io.github.pbassill.homeward.contract.LinkException
 import io.github.pbassill.homeward.contract.Pairing
 import io.github.pbassill.homeward.contract.PairingError
@@ -65,6 +66,10 @@ class PairingManager(
     private val rosterChanges = Mutex()
     override val info get() = store.info
 
+    override suspend fun acknowledge(changes: List<FamilyChange>) {
+        store.acknowledge(changes)
+    }
+
     override suspend fun createFamily(relayUrl: String, setupToken: String, phoneName: String): Unit = translating {
         requireUnpaired()
         val url = RelayUrl.normalise(withScheme(relayUrl), allowLoopbackHttp) ?: fail(PairingError.BAD_RELAY_ADDRESS)
@@ -78,7 +83,7 @@ class PairingManager(
         val signed = Rosters.sign(roster, device, vault.signer)
         val secrets = FamilySecrets(B64u.encode(familyKey), B64u.encode(P256.encodePrivate(parents.private)))
         val parentsPub = B64u.encode(P256.encodePublic(parents.public))
-        val identity = Identity(family, device, Role.PARENT, url, parentsPub, roster, signed)
+        val identity = Identity(family, device, Role.PARENT, url, parentsPub, roster, signed, pairedAt = roster.ts)
         // If the app closed between these two, the relay would hold a family that nobody can open.
         withContext(NonCancellable) {
             startOnRelay(url, setupToken, signed)
@@ -101,7 +106,7 @@ class PairingManager(
             translating {
                 val join = startJoin(role, phoneName)
                 emit(AddPhoneState.ShowCode(join.encode(), join.expiresAt))
-                val request = awaitRequest(join)
+                val request = awaitRequest(join, deadline = clock.elapsed() + CODE_MILLIS)
                 addToRoster(join, request, phoneName)
                 emit(AddPhoneState.Added(checkNotNull(request.device)))
             }
@@ -117,16 +122,17 @@ class PairingManager(
         } catch (e: ProtocolException) {
             fail(PairingError.BAD_CODE, e)
         }
-        if (code.isExpired(clock.now())) fail(PairingError.CODE_EXPIRED)
         if (code.role == Role.CHILD && !ownership.isDeviceOwner()) fail(PairingError.NOT_DEVICE_OWNER)
-
+        // The code's own time is by the other phone's clock, so only the relay can say that it is over (PROTOCOL 8.2).
+        val began = clock.now()
+        val deadline = clock.elapsed() + CODE_MILLIS
         val device = Ids.random()
         val signPub = vault.createSigningKey()
         val secret = checkNotNull(B64u.decode(code.joinSecret))
         val api = newApi(code.relay)
         val request = JoinRequest(device, signPub, JoinMac.compute(secret, code.family, code.joinId, device, signPub))
-        retrying(code.expiresAt) { api.requestJoin(code.joinId, request) }
-        val signed = awaitRoster(api, code)
+        retrying(deadline) { api.requestJoin(code.joinId, request) }
+        val signed = awaitRoster(api, code, deadline)
         val roster = try {
             Rosters.verifyFirst(signed, code.family, code.issuer, code.issuerPub)
         } catch (e: ProtocolException) {
@@ -136,7 +142,7 @@ class PairingManager(
         if (self?.signPub != signPub || self.role != code.role) fail(PairingError.BAD_ROSTER)
         val url = checkNotNull(RelayUrl.normalise(code.relay, allowLoopbackHttp))
         val secrets = FamilySecrets(code.familyKey, code.parentsPriv)
-        val identity = Identity(code.family, device, code.role, url, code.parentsPub, roster, signed)
+        val identity = Identity(code.family, device, code.role, url, code.parentsPub, roster, signed, pairedAt = began)
         withContext(NonCancellable) { save(identity, secrets) }
         code.role
     }
@@ -176,10 +182,10 @@ class PairingManager(
     }
 
     /** Waits for a phone to answer, and believes it only if it proves that it saw the code. */
-    private suspend fun awaitRequest(code: PairingCode): JoinStatus {
+    private suspend fun awaitRequest(code: PairingCode, deadline: Long): JoinStatus {
         val secret = checkNotNull(B64u.decode(code.joinSecret))
         while (true) {
-            val status = retrying(code.expiresAt) { with(connection()) { sessions.with { api.joinStatus(it, code.joinId) } } }
+            val status = retrying(deadline) { with(connection()) { sessions.with { api.joinStatus(it, code.joinId) } } }
             if (status.state == "requested") {
                 val device = status.device.orEmpty()
                 val signPub = status.signPub.orEmpty()
@@ -188,14 +194,14 @@ class PairingManager(
                 if (!sawCode) fail(PairingError.WRONG_PHONE)
                 return status
             }
-            pause(code.expiresAt)
+            pause(deadline)
         }
     }
 
-    private suspend fun awaitRoster(api: RelayApi, code: PairingCode): SignedRoster {
+    private suspend fun awaitRoster(api: RelayApi, code: PairingCode, deadline: Long): SignedRoster {
         while (true) {
-            retrying(code.expiresAt) { api.joinRoster(code.joinId) }?.let { return it }
-            pause(code.expiresAt)
+            retrying(deadline) { api.joinRoster(code.joinId) }?.let { return it }
+            pause(deadline)
         }
     }
 
@@ -216,17 +222,47 @@ class PairingManager(
             if (devices.size > Roster.MAX_DEVICES) fail(PairingError.TOO_MANY_PHONES)
             val next = me.roster.copy(version = me.roster.version + 1, ts = clock.now(), devices = devices)
             val signed = Rosters.sign(next, me.device, vault.signer)
-            try {
-                with(connection()) { sessions.with { api.putRoster(it, signed) } }
-                if (!store.updateRoster(next, signed)) fail(PairingError.STORAGE)
+            if (publish(signed, after = me.roster.version)) {
+                // The stream may have been quicker, and have brought it, or even something newer.
+                store.updateRoster(next, signed)
+                if ((store.identity.value?.roster?.version ?: 0) < next.version) fail(PairingError.STORAGE)
                 return
-            } catch (e: RelayException) {
-                if (e.status != 409) throw e
             }
             refreshRoster()
         }
         fail(PairingError.RELAY_REFUSED)
     }
+
+    /**
+     * Returns false if the other parent got there first. If the answer is lost, the same bytes are sent again: signing
+     * new ones could add the phone twice, or say that it failed when it did not (PROTOCOL 8.2).
+     */
+    private suspend fun publish(signed: SignedRoster, after: Long): Boolean {
+        var unsure = false
+        var delayMillis = pollMillis
+        repeat(PUBLISH_ATTEMPTS) { attempt ->
+            if (attempt > 0) {
+                delay(delayMillis)
+                delayMillis *= 2
+            }
+            try {
+                with(connection()) { sessions.with { api.putRoster(it, signed) } }
+                return true
+            } catch (e: IOException) {
+                Logs.warn("no answer to a change of the family", e)
+                unsure = true
+                if (attempt == PUBLISH_ATTEMPTS - 1) throw e
+            } catch (e: RelayException) {
+                if (e.status == 409) return unsure && wasAccepted(signed, after)
+                if (!isWorthRetrying(e.status) || attempt == PUBLISH_ATTEMPTS - 1) throw e
+                unsure = true
+            }
+        }
+        return false
+    }
+
+    private suspend fun wasAccepted(signed: SignedRoster, after: Long): Boolean =
+        with(connection()) { sessions.with { api.rosters(it, after) } }.items.any { it == signed }
 
     private fun listed(id: String, role: Role, signPub: String, name: String, family: String, familyKey: ByteArray): RosterDevice {
         val sealed = DeviceName.seal(requireGoodName(name), family, id, familyKey)
@@ -254,19 +290,19 @@ class PairingManager(
     }
 
     private suspend fun pause(deadline: Long) {
-        if (clock.now() >= deadline) fail(PairingError.CODE_EXPIRED)
+        if (clock.elapsed() >= deadline) fail(PairingError.CODE_EXPIRED)
         delay(pollMillis)
     }
 
-    /** Rides out a weak signal, for as long as the code is valid. */
+    /** Rides out a weak signal, for as long as the join is open. [deadline] is by the clock that nobody can set. */
     private suspend fun <T> retrying(deadline: Long, call: suspend () -> T): T {
         while (true) {
             try {
                 return call()
             } catch (e: IOException) {
-                if (clock.now() >= deadline) throw e
+                if (clock.elapsed() >= deadline) throw e
             } catch (e: RelayException) {
-                if (!isWorthRetrying(e.status) || clock.now() >= deadline) throw e
+                if (!isWorthRetrying(e.status) || clock.elapsed() >= deadline) throw e
             }
             delay(pollMillis)
         }
@@ -300,5 +336,6 @@ class PairingManager(
         const val CODE_MILLIS = 10 * 60_000L
         const val MAX_NAME_CHARS = 40
         const val ROSTER_ATTEMPTS = 3
+        const val PUBLISH_ATTEMPTS = 4
     }
 }

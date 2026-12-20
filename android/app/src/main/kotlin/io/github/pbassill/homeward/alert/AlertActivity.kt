@@ -85,7 +85,7 @@ class AlertActivity : ComponentActivity() {
         val seen by centre.seen.collectAsStateWithLifecycle()
         val active = alerts.filter { it.isActive }
         // One that nobody has answered here comes before whatever was being looked at.
-        val unanswered = active.firstOrNull { it.key !in seen && !centre.isAcknowledged(it) }
+        val unanswered = active.firstOrNull { it.key !in seen && !centre.needsNobody(it) }
         val shown = unanswered ?: alerts.firstOrNull { it.key == wanted } ?: active.firstOrNull()
         // Once it is over, a phone lying on a table no longer shows where the child is.
         LaunchedEffect(active.isEmpty()) { setShowWhenLocked(active.isNotEmpty()) }

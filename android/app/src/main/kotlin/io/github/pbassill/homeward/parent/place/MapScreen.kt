@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -45,9 +46,12 @@ fun MapScreen() {
             Body(stringResource(R.string.parent_no_children))
             return@Page
         }
-        if (children.size > 1) Choice(children.map { it.id to peerName(it) }, child.id) { chosen = it }
-        val places = children.mapIndexedNotNull { i, peer ->
-            states[peer.id]?.location?.let { MapPlace(peer.id, it, colours[i % colours.size]) }
+        fun colourOf(id: String) = colours[children.indexOfFirst { it.id == id }.coerceAtLeast(0) % colours.size]
+        if (children.size > 1) {
+            Choice(children.map { it.id to peerName(it) }, child.id, colourOf = { Color(colourOf(it)) }) { chosen = it }
+        }
+        val places = children.mapNotNull { peer ->
+            states[peer.id]?.location?.let { MapPlace(peer.id, peerName(peer), it, colourOf(peer.id)) }
         }
         if (places.isNotEmpty()) {
             Guarded(parentParts().crashGuard, CrashGuard.MAP, stringResource(R.string.parent_map_stopped)) {
@@ -62,12 +66,12 @@ fun MapScreen() {
 @Composable
 private fun ChildPlace(child: Peer, state: PeerState?) {
     SectionTitle(peerName(child))
-    val loc = state?.location
-    if (loc == null) {
+    val sighting = state?.sighting
+    if (sighting == null) {
         Notice(stringResource(R.string.parent_map_no_place))
     } else {
-        PlaceTabs(loc)
-        Fact(stringResource(R.string.parent_battery), stringResource(R.string.parent_percent, loc.battery))
+        PlaceTabs(sighting)
+        Fact(stringResource(R.string.parent_battery), stringResource(R.string.parent_percent, sighting.loc.battery))
     }
 }
 

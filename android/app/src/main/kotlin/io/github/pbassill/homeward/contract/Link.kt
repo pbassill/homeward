@@ -36,6 +36,9 @@ interface Link {
     /** When the relay was last heard from, in wall-clock time. Null if not since this process started. */
     val lastHeardAt: StateFlow<Long?>
 
+    /** Milliseconds that this phone's clock is ahead of the relay's, as measured at the last log-in. */
+    val clockAhead: StateFlow<Long>
+
     /**
      * Seals, saves and queues [payload], then returns without waiting for the network. SOS payloads go
      * ahead of everything else and are retried until the relay accepts them.

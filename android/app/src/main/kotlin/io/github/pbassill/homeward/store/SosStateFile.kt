@@ -24,10 +24,11 @@ class SosStateFile(private val dir: File, private val problems: Problems) : SosS
 
     override fun begin(sos: ActiveSos): Boolean = synchronized(this) {
         require(Ids.isValid(sos.sosId))
-        check(state.value == null) { "an SOS is already active" }
         state.value = sos
         val marked = saved { if (!markerOf(sos).createNewFile() && !markerOf(sos).exists()) throw IOException("no marker") }
         val detailed = saved { details.write(encode(sos)) }
+        // The earlier one goes last. If the phone stops before that, the newest of the two is the one that counts.
+        markers().filter { it != markerOf(sos) }.forEach { if (!it.delete()) Logs.warn("could not remove an earlier SOS") }
         marked || detailed
     }
 
@@ -48,7 +49,7 @@ class SosStateFile(private val dir: File, private val problems: Problems) : SosS
 
     private fun load(): ActiveSos? {
         if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) Logs.warn("could not create the SOS folder")
-        val marker = markers().firstNotNullOfOrNull(::parse)
+        val marker = markers().mapNotNull(::parse).maxByOrNull { it.startedAt }
         val read = details.read()
         val saved = (read as? DurableFile.Read.Found)?.let { decode(it.content) }
         if (read == DurableFile.Read.Damaged || (read is DurableFile.Read.Found && saved == null)) {

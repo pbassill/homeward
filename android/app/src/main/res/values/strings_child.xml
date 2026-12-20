@@ -4,11 +4,13 @@
     <!-- SOS -->
     <string name="sos_button">SOS</string>
     <string name="sos_title">Do you need help?</string>
-    <string name="sos_text">Press and hold the button. Your parents will know you need help, and where you are. The screen will go dark.</string>
+    <string name="sos_text">Press and hold the button. Your parents will know you need help, and where you are. The screen will go dark. This phone records sound and video for your parents, until a parent stops it.</string>
     <string name="sos_button_description">SOS button. Press and hold it to tell your parents you need help.</string>
     <string name="sos_button_action">Tell my parents I need help</string>
     <string name="sos_drill_title">Practice</string>
-    <string name="sos_drill_text">This is only practice. Press and hold the button. Your parents will see that you are practising. The screen will go dark.</string>
+    <string name="sos_drill_text">This is only practice. Press and hold the button. Your parents will see that you are practising. The screen will go dark. This phone records sound and video, as it does for real. It stops after 5 minutes, or when you stop it here.</string>
+    <string name="sos_drill_running">Practice is running: this phone is recording sound and video.</string>
+    <string name="sos_drill_stop">Stop the practice</string>
     <string name="sos_drill_button_description">Practice SOS button. Press and hold it to practise.</string>
     <string name="sos_drill_button_action">Send a practice SOS</string>
     <string name="sos_drill_real">I need real help</string>
@@ -51,4 +53,8 @@
     <string name="child_channel_messages">Messages from parents</string>
     <string name="child_message_new">New message</string>
     <string name="child_message_urgent">Important message</string>
+    <string name="child_message_today">Sent today at %1$s</string>
+    <string name="child_message_yesterday">Sent yesterday at %1$s</string>
+    <string name="child_message_day">Sent on %1$s at %2$s</string>
+    <string name="child_message_old">This is an old message.</string>
 </resources>

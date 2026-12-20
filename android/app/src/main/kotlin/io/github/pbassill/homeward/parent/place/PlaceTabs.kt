@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pbassill.homeward.R
+import io.github.pbassill.homeward.contract.Sighting
 import io.github.pbassill.homeward.core.geo.OsGrid
 import io.github.pbassill.homeward.core.protocol.Loc
 import io.github.pbassill.homeward.parent.Times
@@ -35,6 +36,7 @@ import io.github.pbassill.homeward.ui.Fact
 import io.github.pbassill.homeward.ui.Notice
 import io.github.pbassill.homeward.ui.NoticeKind
 import io.github.pbassill.homeward.ui.SecondaryButton
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlin.math.ceil
 
@@ -45,7 +47,8 @@ val Loc.point: Point get() = Point(lat, lon)
  * a grid reference, so only one of the two tabs is ever made.
  */
 @Composable
-fun PlaceTabs(loc: Loc) {
+fun PlaceTabs(sighting: Sighting) {
+    val loc = sighting.loc
     var words by rememberSaveable { mutableStateOf(false) }
     val now by rememberNow()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -53,12 +56,13 @@ fun PlaceTabs(loc: Loc) {
             Tab(selected = !words, onClick = { words = false }, text = { Text(stringResource(R.string.parent_place_grid_tab)) })
             Tab(selected = words, onClick = { words = true }, text = { Text(stringResource(R.string.parent_place_words_tab)) })
         }
-        if (words) WordsTab(loc.point) else GridTab(loc)
+        if (words) WordsTab(loc) else GridTab(loc)
         Fact(stringResource(R.string.parent_place_accuracy), stringResource(R.string.parent_place_metres, ceil(loc.acc).toInt()))
         Fact(
             stringResource(R.string.parent_place_age),
-            stringResource(R.string.parent_place_age_value, agoText(loc.at, now), Times.exactly(loc.at)),
+            stringResource(R.string.parent_place_age_value, agoText(loc.at, now), Times.exactly(loc.at, now)),
         )
+        if (sighting.isLate) Body(stringResource(R.string.parent_place_late, Times.exactly(sighting.receivedAt, now)))
     }
 }
 
@@ -76,37 +80,37 @@ private fun GridTab(loc: Loc) {
 }
 
 @Composable
-private fun WordsTab(point: Point) {
+private fun WordsTab(loc: Loc) {
     val context = LocalContext.current
     val parts = parentParts()
     val settings by parts.settings.value.collectAsStateWithLifecycle()
     var noBrowser by remember { mutableStateOf(false) }
     val key = settings.what3wordsKey
-    if (key == null) Body(stringResource(R.string.parent_words_no_key)) else LiveWords(point, key)
+    if (key == null) Body(stringResource(R.string.parent_words_no_key)) else LiveWords(loc, key)
     SecondaryButton(
         stringResource(R.string.parent_words_website),
-        { noBrowser = !context.tryToOpen(Intent(Intent.ACTION_VIEW, What3Words.website(point))) },
+        { noBrowser = !context.tryToOpen(Intent(Intent.ACTION_VIEW, What3Words.website(loc.point))) },
     )
     Body(stringResource(R.string.parent_words_shares))
     if (noBrowser) Notice(stringResource(R.string.parent_no_app), NoticeKind.PROBLEM)
 }
 
 @Composable
-private fun LiveWords(point: Point, key: String) {
+private fun LiveWords(loc: Loc, key: String) {
     val finder = parentParts().words
     val answer by finder.answer.collectAsStateWithLifecycle()
-    val latest by rememberUpdatedState(point)
+    val latest by rememberUpdatedState(loc)
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(key, attempt) {
-        snapshotFlow { latest }.conflate().collect { finder.find(it, key) }
+        snapshotFlow { latest }.conflate().collect { finder.find(key) { latest } }
     }
-    // Only an answer about this very place is shown. Until it comes there is nothing to read out.
-    when (val result = answer?.at(point)) {
-        null -> Notice(stringResource(R.string.parent_words_finding))
+    when (val result = answer?.at(loc)) {
+        null -> {
+            val before = answer?.shortlyBefore(loc)
+            if (before == null) NoWordsYet() else OldWords(before.words, checkNotNull(answer).about.at)
+        }
         is WordsResult.Words -> {
-            SelectionContainer {
-                Text(stringResource(R.string.parent_words_value, result.words), style = MaterialTheme.typography.headlineSmall)
-            }
+            Words(result.words)
             Body(stringResource(R.string.parent_words_what))
         }
         WordsResult.KeyRefused -> Notice(stringResource(R.string.parent_words_refused), NoticeKind.PROBLEM)
@@ -116,3 +120,29 @@ private fun LiveWords(point: Point, key: String) {
         }
     }
 }
+
+@Composable
+private fun Words(words: String) = SelectionContainer {
+    Text(stringResource(R.string.parent_words_value, words), style = MaterialTheme.typography.headlineSmall)
+}
+
+/** The phone has moved on since. Read out without their time, these words would send help to the wrong place. */
+@Composable
+private fun OldWords(words: String, at: Long) {
+    val now by rememberNow()
+    Words(words)
+    Notice(stringResource(R.string.parent_words_moving, Times.exactly(at, now), agoText(at, now)), NoticeKind.PROBLEM)
+}
+
+/** The words cannot keep up with a phone in a car, so after a few seconds the parent is sent to what can. */
+@Composable
+private fun NoWordsYet() {
+    var waited by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(PATIENCE_MILLIS)
+        waited = true
+    }
+    if (waited) Notice(stringResource(R.string.parent_words_slow), NoticeKind.PROBLEM) else Notice(stringResource(R.string.parent_words_finding))
+}
+
+private const val PATIENCE_MILLIS = 6_000L

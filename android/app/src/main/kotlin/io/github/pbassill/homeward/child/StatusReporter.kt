@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.BatteryManager
 import io.github.pbassill.homeward.BuildConfig
 import io.github.pbassill.homeward.Logs
+import io.github.pbassill.homeward.contract.ActiveSos
 import io.github.pbassill.homeward.contract.Graph
 import io.github.pbassill.homeward.contract.GuardHealth
 import io.github.pbassill.homeward.core.protocol.Address
@@ -11,6 +12,7 @@ import io.github.pbassill.homeward.core.protocol.FilterState
 import io.github.pbassill.homeward.core.protocol.Payload
 import io.github.pbassill.homeward.core.protocol.PhoneStatus
 import io.github.pbassill.homeward.core.protocol.Role
+import io.github.pbassill.homeward.core.protocol.SosNow
 import io.github.pbassill.homeward.core.protocol.StatusProblem
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -21,30 +23,36 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /** What the parents should know about this phone. */
-data class Condition(val policyVersion: Long, val filter: FilterState, val problems: List<String>)
+data class Condition(val policyVersion: Long, val filter: FilterState, val problems: List<String>, val sos: SosNow? = null)
 
 /** If the guard does not know what it is doing, that counts as no filter: never claim a protection that may not be there. */
-fun conditionOf(health: GuardHealth, problems: Set<StatusProblem>) = Condition(
+fun conditionOf(health: GuardHealth, problems: Set<StatusProblem>, sos: ActiveSos? = null) = Condition(
     health.policyVersion,
     health.filter ?: FilterState.OFF,
     (problems + health.problems).sorted().map { it.name },
+    sos?.let { SosNow(it.sosId, it.drill) },
 )
 
 /** Sends this phone's status to the parents when it changes, and every half hour in any case. */
 class StatusReporter(context: Context, private val graph: Graph) {
     private val battery = context.getSystemService(BatteryManager::class.java)
 
+    /** What the parents were last told about an SOS. They wait for it, so any change of it goes at once. */
+    private var told: SosNow? = null
+
     fun start() {
         graph.scope.launch {
-            combine(graph.family.info, graph.guard.health, graph.problems.current) { family, health, problems ->
-                if (family?.self?.role == Role.CHILD) conditionOf(health, problems) else null
+            combine(
+                graph.family.info, graph.guard.health, graph.problems.current, graph.sosState.active,
+            ) { family, health, problems, sos ->
+                if (family?.self?.role == Role.CHILD) conditionOf(health, problems, sos) else null
             }.distinctUntilChanged().collectLatest { condition -> if (condition != null) keepSending(condition) }
         }
     }
 
     private suspend fun keepSending(condition: Condition) {
         // Several things often change at once, above all at a start.
-        delay(SETTLE_MILLIS)
+        if (condition.sos == told) delay(SETTLE_MILLIS)
         while (true) delay(if (send(condition)) REPEAT_MILLIS else RETRY_MILLIS)
     }
 
@@ -56,8 +64,10 @@ class StatusReporter(context: Context, private val graph: Graph) {
             problems = condition.problems,
             battery = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100),
             appVersion = BuildConfig.VERSION_NAME,
+            sos = condition.sos,
         )
         graph.link.send(Payload.Status(status), Address.PARENTS)
+        told = condition.sos
         true
     } catch (e: RuntimeException) {
         currentCoroutineContext().ensureActive()

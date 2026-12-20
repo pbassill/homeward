@@ -55,6 +55,32 @@ class SosStateFileTest {
     }
 
     @Test
+    fun `a second SOS takes the place of the first, also after a restart`() {
+        val second = ActiveSos(Ids.random(), sos.startedAt + 60_000, drill = false)
+        state().apply {
+            begin(sos)
+            update(sos.sosId) { it.copy(startEnvelope = "e") }
+            assertTrue(begin(second))
+            assertEquals(second, active.value)
+            assertFalse("a late end for the first", end(sos.sosId))
+        }
+        assertEquals(second, state().active.value)
+        assertTrue(state().end(second.sosId))
+        assertNull(state().active.value)
+    }
+
+    @Test
+    fun `if the phone stopped in the middle of that, the newer one counts`() {
+        val second = ActiveSos(Ids.random(), sos.startedAt + 60_000, drill = false)
+        state().begin(sos)
+        val first = dir.listFiles().orEmpty().filter { it.name.startsWith("active") }.associate { it.name to it.readBytes() }
+        state().begin(second)
+        first.forEach { (name, bytes) -> File(dir, name).writeBytes(bytes) }
+        dir.listFiles().orEmpty().filter { it.name.startsWith("details") }.forEach { it.delete() }
+        assertEquals(second, state().active.value)
+    }
+
+    @Test
     fun `is active in memory even if nothing can be written`() {
         dir.writeText("")
         val state = state()

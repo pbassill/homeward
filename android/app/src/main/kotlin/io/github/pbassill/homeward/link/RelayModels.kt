@@ -18,6 +18,9 @@ data class SessionRequest(val family: String, val device: String, val challenge:
 data class SessionReply(val token: String, val expiresAt: Long)
 
 @Serializable
+data class RosterList(val items: List<SignedRoster>, val next: Long? = null)
+
+@Serializable
 data class CreateJoin(val joinId: String)
 
 @Serializable

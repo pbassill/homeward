@@ -18,6 +18,7 @@ object Times {
     private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.UK)
     private val exact = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.UK)
     private val dayAndTime = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.UK)
+    private val dayAndExactly = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm:ss", Locale.UK)
 
     /** "20:00" today, otherwise "Mon 5 Jan, 20:00". */
     fun at(millis: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
@@ -26,7 +27,12 @@ object Times {
         return (if (then.toLocalDate() == today) time else dayAndTime).format(then)
     }
 
-    fun exactly(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String = exact.format(Instant.ofEpochMilli(millis).atZone(zone))
+    /** "20:00:05" today, otherwise with the day as well: a time alone would look like today's. */
+    fun exactly(millis: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val then = Instant.ofEpochMilli(millis).atZone(zone)
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return (if (then.toLocalDate() == today) exact else dayAndExactly).format(then)
+    }
 
     /** "40 seconds ago". A time in the future can only come from a clock that is wrong, so it is not hidden. */
     fun ago(resources: Resources, millis: Long, now: Long): String {

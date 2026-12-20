@@ -6,14 +6,18 @@ import io.github.pbassill.homeward.contract.Incoming
 import io.github.pbassill.homeward.contract.PayloadHandler
 import io.github.pbassill.homeward.contract.Peer
 import io.github.pbassill.homeward.contract.Receipt
+import io.github.pbassill.homeward.contract.Stopping
 import io.github.pbassill.homeward.contract.fakes.FakeClock
 import io.github.pbassill.homeward.contract.fakes.FakeLink
 import io.github.pbassill.homeward.contract.fakes.FakeStores
 import io.github.pbassill.homeward.core.encoding.Ids
 import io.github.pbassill.homeward.core.protocol.Address
+import io.github.pbassill.homeward.core.protocol.FilterState
 import io.github.pbassill.homeward.core.protocol.Loc
 import io.github.pbassill.homeward.core.protocol.Payload
 import io.github.pbassill.homeward.core.protocol.PayloadType
+import io.github.pbassill.homeward.core.protocol.PhoneStatus
+import io.github.pbassill.homeward.core.protocol.SosNow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -115,6 +119,91 @@ class HistoryTest {
         assertNull(log.alerts.value.single { it.child == family.child1.id }.safeAt)
     }
 
+    private fun status(at: Long, sos: SosNow?) =
+        Payload.Status(PhoneStatus(at, policyVersion = 0, filter = FilterState.ON, problems = emptyList(), battery = 50, appVersion = "1", sos = sos))
+
+    @Test
+    fun `an SOS is over only when the child's phone says that it has stopped`() = runTest {
+        val log = alerts(family.parent1)
+        fun stopping() = log.alerts.value.single().stopping
+        log.handlers.receive(family.child1, Payload.SosStart(sosId, 10, null, false), at = 1_000)
+        assertEquals(Stopping.NOT_ASKED, stopping())
+        log.handlers.receive(family.child1, status(20, SosNow(sosId, drill = false)), at = 2_000)
+        log.handlers.receive(family.parent2, Payload.SosEnd(sosId, 30), at = 10_000)
+        assertEquals("what it said before the end does not count", Stopping.WAITING, stopping())
+        log.handlers.receive(family.child1, status(40, SosNow(sosId, drill = false)), at = 20_000)
+        assertEquals(Stopping.STILL_RECORDING, stopping())
+        log.endAgain(sosId)
+        assertEquals(listOf(FakeLink.Sent(link.sent.single().id, Payload.SosEnd(sosId, 30), family.child1.id)), link.sent)
+        log.handlers.receive(family.child1, status(50, null), at = 30_000)
+        assertEquals(Stopping.CONFIRMED, stopping())
+        log.handlers.receive(family.child1, Payload.SosLocation(sosId, loc(60)), at = 40_000)
+        assertEquals("a place sent after that shows that it goes on", Stopping.STILL_RECORDING, stopping())
+    }
+
+    @Test
+    fun `a status never ends a real SOS, but it does end practice`() = runTest {
+        val log = alerts(family.parent1)
+        val drill = Ids.random()
+        log.handlers.receive(family.child1, Payload.SosStart(sosId, 10, null, false), at = 1_000)
+        log.handlers.receive(family.child2, Payload.SosStart(drill, 10, null, true), at = 1_000)
+        log.handlers.receive(family.child1, status(20, null), at = 2_000)
+        log.handlers.receive(family.child2, status(5, null), at = 2_000)
+        fun alert(id: String) = log.alerts.value.single { it.sosId == id }
+        assertTrue(alert(sosId).isActive)
+        assertTrue("that was written before the practice began", alert(drill).isActive)
+        log.handlers.receive(family.child2, status(400, null), at = 3_000)
+        assertFalse(alert(drill).isActive)
+        assertEquals(family.child2.id, alert(drill).endedBy)
+        assertEquals(Stopping.CONFIRMED, alert(drill).stopping)
+    }
+
+    @Test
+    fun `ending an SOS ends every earlier one from that child, and no other`() = runTest {
+        val log = alerts(family.parent1)
+        val (second, later, others) = List(3) { Ids.random() }
+        log.handlers.receive(family.child1, Payload.SosStart(sosId, 10, null, false), at = 1_000)
+        log.handlers.receive(family.child1, Payload.SosStart(second, 20, null, false), at = 2_000)
+        log.handlers.receive(family.child1, Payload.SosStart(later, 30, null, false), at = 3_000)
+        log.handlers.receive(family.child2, Payload.SosStart(others, 10, null, false), at = 1_000)
+        log.end(second)
+        assertEquals(setOf(later, others), log.alerts.value.filter { it.isActive }.mapTo(HashSet()) { it.sosId })
+        val ends = link.sent.mapTo(HashSet()) { (it.payload as Payload.SosEnd).sosId to it.to }
+        assertEquals(setOf(second, sosId).flatMapTo(HashSet()) { listOf(it to family.child1.id, it to Address.PARENTS) }, ends)
+    }
+
+    @Test
+    fun `recent ends are shared again for a parent who joins`() = runTest {
+        val log = alerts(family.parent1)
+        val (old, open) = List(2) { Ids.random() }
+        val day = 24 * 60 * 60_000L
+        clock.wall = 100 * day
+        log.handlers.receive(family.child1, Payload.SosStart(old, 10, null, false), at = 60 * day)
+        log.handlers.receive(family.parent2, Payload.SosEnd(old, 11), at = 60 * day)
+        log.handlers.receive(family.child1, Payload.SosStart(sosId, 10, null, false), at = 90 * day)
+        log.handlers.receive(family.parent2, Payload.SosEnd(sosId, 11), at = 90 * day)
+        log.handlers.receive(family.child1, Payload.SosStart(open, 10, null, false), at = 99 * day)
+        log.shareEnds()
+        assertEquals(listOf<Payload>(Payload.SosEnd(sosId, 11)), link.payloads)
+        assertEquals(Address.PARENTS, link.sent.single().to)
+    }
+
+    @Test
+    fun `when the child's clock goes back, the place that arrives last is the latest`() = runTest {
+        val log = alerts(family.parent1)
+        log.handlers.receive(family.child1, Payload.SosStart(sosId, 10_000_000, loc(9_000_000), false), at = 10_000_000)
+        log.handlers.receive(family.child1, Payload.SosLocation(sosId, loc(10_005_000)), at = 10_006_000)
+        fun latest() = checkNotNull(log.alerts.value.single().latest)
+        assertEquals(10_005_000L, latest().loc.at)
+        log.handlers.receive(family.child1, Payload.SosLocation(sosId, loc(10_003_000)), at = 10_006_100)
+        assertEquals("two that changed places on the way", 10_005_000L, latest().loc.at)
+        log.handlers.receive(family.child1, Payload.SosLocation(sosId, loc(1_000_000)), at = 10_010_000)
+        assertEquals(1_000_000L, latest().loc.at)
+        assertTrue("and both times are shown", latest().isLate)
+        log.handlers.receive(family.child1, Payload.SosLocation(sosId, loc(1_005_000)), at = 10_015_000)
+        assertEquals(1_005_000L, latest().loc.at)
+    }
+
     @Test
     fun `an active alert is never pushed out of the history`() = runTest {
         val log = alerts(family.parent1)
@@ -138,5 +227,17 @@ class HistoryTest {
         assertEquals(20L, state.location?.at)
         assertEquals(40L, state.lastHeardAt)
         assertEquals(40L, state.checkInAt)
+        assertEquals("when it was pressed", 1L, state.checkInPressedAt)
+    }
+
+    @Test
+    fun `the last known place follows a clock that was put back, once it is sure`() = runTest {
+        val log = PeerStateLog(stores)
+        fun place() = log.states.value.getValue(family.child1.id).location?.at
+        log.handlers.receive(family.child1, Payload.Location(loc(10_000_000)), at = 10_000_000)
+        log.handlers.receive(family.child1, Payload.Location(loc(1_000_000)), at = 10_060_000)
+        assertEquals("it may have been waiting on the phone", 10_000_000L, place())
+        log.handlers.receive(family.child1, Payload.Location(loc(1_300_000)), at = 10_360_000)
+        assertEquals(1_300_000L, place())
     }
 }

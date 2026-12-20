@@ -87,5 +87,7 @@ internal fun textFor(problem: StatusProblem): Int? = when (problem) {
     StatusProblem.INSTALL_BLOCK_NOT_APPLIED -> R.string.guard_problem_installs
     StatusProblem.LOCATION_OFF -> R.string.guard_problem_location_off
     StatusProblem.BATTERY_OPTIMISED -> R.string.guard_problem_battery
+    StatusProblem.MANAGED_NOTICE_HIDDEN -> R.string.guard_problem_notice_hidden
+    StatusProblem.OTHER_BROWSER_INSTALLED -> R.string.guard_problem_other_browser
     else -> null
 }

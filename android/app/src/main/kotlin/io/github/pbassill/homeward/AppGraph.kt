@@ -99,6 +99,7 @@ class AppGraph(private val app: Context, private val vault: KeyVault) : Graph {
         clock,
         ::RelayApi,
         onClockSkew = { problems.set(StatusProblem.CLOCK_WRONG, abs(it) > MAX_SKEW_MILLIS) },
+        onRosterStuck = { problems.set(StatusProblem.ROSTER_OUT_OF_DATE, it) },
     )
     override val link = RelayLink(familyStore, outbox, engine, vault.signer, clock, problems)
     private val uploader = MediaUploader(familyStore, segments, vault.signer, vault, problems, clock, engine::connection)

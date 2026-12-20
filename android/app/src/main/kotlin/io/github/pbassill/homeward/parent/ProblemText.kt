@@ -48,4 +48,8 @@ private fun textFor(problem: StatusProblem): Int = when (problem) {
     StatusProblem.STORAGE_LOW -> R.string.parent_problem_storage_low
     StatusProblem.STORAGE_DAMAGED -> R.string.parent_problem_storage_damaged
     StatusProblem.KEYS_UNAVAILABLE -> R.string.parent_problem_keys_unavailable
+    StatusProblem.MANAGED_NOTICE_HIDDEN -> R.string.parent_problem_managed_notice_hidden
+    StatusProblem.OTHER_BROWSER_INSTALLED -> R.string.parent_problem_other_browser_installed
+    StatusProblem.RELAY_STORAGE_FULL -> R.string.parent_problem_relay_storage_full
+    StatusProblem.ROSTER_OUT_OF_DATE -> R.string.parent_problem_roster_out_of_date
 }

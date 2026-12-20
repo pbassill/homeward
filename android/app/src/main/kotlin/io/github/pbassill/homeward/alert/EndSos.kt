@@ -16,7 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.contract.Alert
+import io.github.pbassill.homeward.contract.Stopping
 import io.github.pbassill.homeward.parent.CheckRow
+import io.github.pbassill.homeward.parent.Times
 import io.github.pbassill.homeward.parent.parentParts
 import io.github.pbassill.homeward.ui.Body
 import io.github.pbassill.homeward.ui.LocalGraph
@@ -68,4 +70,26 @@ private fun Confirm(alert: Alert, child: String, title: String, onEnd: () -> Uni
         confirmButton = { TextButton(onEnd, enabled = certain) { Text(stringResource(R.string.alert_end_now)) } },
         dismissButton = { TextButton(onKeep) { Text(stringResource(R.string.alert_end_keep)) } },
     )
+}
+
+/** Once it is ended: whether the child's phone has really stopped. Only that phone can say so. */
+@Composable
+internal fun Stopped(alert: Alert, child: String, now: Long) {
+    val graph = LocalGraph.current
+    val centre = parentParts().alerts
+    var sent by remember(alert.key) { mutableStateOf(false) }
+    when (alert.stopping) {
+        Stopping.NOT_ASKED -> return
+        Stopping.CONFIRMED -> {
+            val at = Times.at(checkNotNull(alert.stoppedAt), now)
+            return Notice(stringResource(R.string.alert_stop_confirmed, child, at))
+        }
+        Stopping.WAITING -> Notice(stringResource(R.string.alert_stop_waiting, child), NoticeKind.PROBLEM)
+        Stopping.STILL_RECORDING -> {
+            val at = Times.at(checkNotNull(alert.recordingAt), now)
+            Notice(stringResource(R.string.alert_stop_still, child, at), NoticeKind.PROBLEM)
+        }
+    }
+    SecondaryButton(stringResource(R.string.alert_stop_again), { graph.scope.launch { sent = centre.endAgain(alert) } })
+    if (sent) Body(stringResource(R.string.alert_stop_again_sent))
 }

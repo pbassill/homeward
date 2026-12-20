@@ -4,6 +4,7 @@ import io.github.pbassill.homeward.contract.Incoming
 import io.github.pbassill.homeward.contract.PayloadHandler
 import io.github.pbassill.homeward.contract.PeerState
 import io.github.pbassill.homeward.contract.PeerStates
+import io.github.pbassill.homeward.contract.Sighting
 import io.github.pbassill.homeward.contract.StoreArea
 import io.github.pbassill.homeward.contract.Stores
 import io.github.pbassill.homeward.core.protocol.Loc
@@ -28,16 +29,24 @@ class PeerStateLog(stores: Stores) : PeerStates {
             val after = when (val payload = incoming.payload) {
                 is Payload.Status ->
                     if (incoming.receivedAt >= (before.statusAt ?: 0)) heard.copy(status = payload.status, statusAt = incoming.receivedAt) else heard
-                is Payload.CheckIn -> heard.copy(checkInAt = maxOf(before.checkInAt ?: 0, incoming.receivedAt))
-                is Payload.Location -> heard.at(payload.loc)
-                is Payload.LocationTrack -> heard.at(payload.loc)
-                is Payload.SosLocation -> heard.at(payload.loc)
-                is Payload.SosStart -> payload.loc?.let { heard.at(it) } ?: heard
+                is Payload.CheckIn ->
+                    if (incoming.receivedAt >= (before.checkInAt ?: 0)) {
+                        heard.copy(checkInAt = incoming.receivedAt, checkInPressedAt = payload.at)
+                    } else {
+                        heard
+                    }
+                is Payload.Location -> heard.at(payload.loc, incoming)
+                is Payload.LocationTrack -> heard.at(payload.loc, incoming)
+                is Payload.SosLocation -> heard.at(payload.loc, incoming)
+                is Payload.SosStart -> payload.loc?.let { heard.at(it, incoming) } ?: heard
                 else -> heard
             }
             all + (incoming.from.id to after)
         }
     }
 
-    private fun PeerState.at(loc: Loc) = if (loc.at >= (location?.at ?: 0)) copy(location = loc) else this
+    private fun PeerState.at(loc: Loc, incoming: Incoming): PeerState {
+        val now = LatestPlace.of(sighting, Sighting(loc, incoming.receivedAt), inOrder = false)
+        return copy(location = now.loc, locationReceivedAt = now.receivedAt)
+    }
 }

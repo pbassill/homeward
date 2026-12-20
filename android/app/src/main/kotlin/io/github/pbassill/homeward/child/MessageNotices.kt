@@ -10,6 +10,7 @@ import io.github.pbassill.homeward.contract.Graph
 import io.github.pbassill.homeward.contract.Incoming
 import io.github.pbassill.homeward.contract.Message
 import io.github.pbassill.homeward.contract.Notices
+import io.github.pbassill.homeward.contract.relayNow
 import io.github.pbassill.homeward.core.protocol.Payload
 import io.github.pbassill.homeward.core.protocol.Role
 import io.github.pbassill.homeward.ui.MainActivity
@@ -41,17 +42,23 @@ class MessageNotices(private val context: Context, private val graph: Graph) {
     fun onBroadcast(incoming: Incoming) {
         val message = incoming.payload as? Payload.Broadcast ?: return
         if (graph.sosState.active.value != null) return
-        // A phone that has just joined gets messages from before its time.
-        val loud = graph.clock.now() - incoming.receivedAt < OLD_MILLIS
-        show(incoming.id, message.text, message.urgent, loud)
+        // A message that comes a second time. The history, which is told first, still has it from before.
+        if (graph.messages.messages.value.any { it.id == incoming.id && it.seenHere }) return
+        // A parent's phone that was offline sends late, and a relay could hold a message back. "Come now" from last
+        // night must not ring. Both times count, and neither is judged by this phone's own clock.
+        val said = minOf(incoming.receivedAt, incoming.sentAt)
+        val loud = graph.relayNow() - said < OLD_MILLIS
+        show(incoming.id, message.text, message.urgent, incoming.sentAt, loud)
     }
 
-    private fun showMissed() = unseen(graph.messages.messages.value).forEach { show(it.id, it.text, it.urgent, loud = false) }
+    private fun showMissed() = unseen(graph.messages.messages.value).forEach { show(it.id, it.text, it.urgent, it.sentAt, loud = false) }
 
-    private fun show(id: String, text: String, urgent: Boolean, loud: Boolean) {
+    private fun show(id: String, text: String, urgent: Boolean, sentAt: Long, loud: Boolean) {
         val open = PendingIntent.getActivity(context, 0, MainActivity.intent(context, ChildFeature.HOME), PendingIntent.FLAG_IMMUTABLE)
         val notice = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notice)
+            .setWhen(sentAt)
+            .setShowWhen(true)
             .setContentTitle(context.getString(if (urgent) R.string.child_message_urgent else R.string.child_message_new))
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))

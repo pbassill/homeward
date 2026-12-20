@@ -28,12 +28,15 @@ data class ActiveSos(
 interface SosState {
     val active: StateFlow<ActiveSos?>
 
-    /** Only for the child's own action. Returns false if it could not be saved; it is active all the same. */
+    /**
+     * Only for the child's own action. It takes the place of an earlier one in a single step, so nobody ever sees
+     * that there is none. Returns false if it could not be saved; it is active all the same.
+     */
     fun begin(sos: ActiveSos): Boolean
 
     /** Changes details of the SOS in progress. Does nothing if [sosId] is not the active one. */
     fun update(sosId: String, change: (ActiveSos) -> ActiveSos): Boolean
 
-    /** Only for a parent's `sos.end`. Returns false if [sosId] is not the active one. */
+    /** Only for a parent's `sos.end`, and for the end of practice. Returns false if [sosId] is not the active one. */
     fun end(sosId: String): Boolean
 }

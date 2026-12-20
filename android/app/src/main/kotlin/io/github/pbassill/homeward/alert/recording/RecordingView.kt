@@ -39,6 +39,7 @@ import io.github.pbassill.homeward.parent.CrashGuard
 import io.github.pbassill.homeward.parent.Guarded
 import io.github.pbassill.homeward.parent.Times
 import io.github.pbassill.homeward.parent.parentParts
+import io.github.pbassill.homeward.parent.rememberNow
 import io.github.pbassill.homeward.ui.Body
 import io.github.pbassill.homeward.ui.LocalGraph
 import io.github.pbassill.homeward.ui.Notice
@@ -147,6 +148,7 @@ private fun Picture(holder: PlayerHolder, hasPicture: Boolean) {
 
 @Composable
 private fun Status(state: RecordingState, isLive: Boolean) {
+    val now by rememberNow(everyMillis = 60_000)
     state.trouble?.let { Notice(stringResource(textFor(it)), NoticeKind.PROBLEM) }
     if (!state.loaded) {
         if (state.trouble == null) Body(stringResource(R.string.alert_recording_loading))
@@ -157,7 +159,7 @@ private fun Status(state: RecordingState, isLive: Boolean) {
         return
     }
     Body(pluralStringResource(R.plurals.alert_segments, state.arrived, state.arrived))
-    state.newest?.let { Body(stringResource(R.string.alert_recording_newest, Times.exactly(it))) }
+    state.newest?.let { Body(stringResource(R.string.alert_recording_newest, Times.exactly(it, now))) }
     if (state.missing > 0) Body(pluralStringResource(R.plurals.alert_segments_missing, state.missing, state.missing))
     if (state.unplayable > 0) {
         Notice(pluralStringResource(R.plurals.alert_segments_unplayable, state.unplayable, state.unplayable), NoticeKind.PROBLEM)
@@ -166,7 +168,7 @@ private fun Status(state: RecordingState, isLive: Boolean) {
     when {
         !state.started -> Unit
         state.paused -> Body(stringResource(R.string.alert_recording_paused))
-        moment != null -> Body(stringResource(R.string.alert_recording_moment, Times.exactly(moment)))
+        moment != null -> Body(stringResource(R.string.alert_recording_moment, Times.exactly(moment, now)))
         isLive -> Body(stringResource(R.string.alert_recording_waiting))
         else -> Body(stringResource(R.string.alert_recording_finished))
     }

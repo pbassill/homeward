@@ -44,6 +44,16 @@ class FakeOutput : AlertOutput {
         showing[alert.key] = Shown(acknowledged, insistent)
     }
 
+    var mayBeMuted = false
+    var muted = false
+
+    override fun sirenMayBeMuted(): Boolean {
+        check()
+        return mayBeMuted
+    }
+
+    override fun sirenIsMuted() = muted
+
     override fun isShowing(key: String) = key in showing
 
     override fun ended(alert: Alert, byThisPhone: Boolean, quietly: Boolean) {

@@ -263,10 +263,75 @@ class AlertCentreTest {
     }
 
     @Test
+    fun `the notification also makes a noise whenever Do Not Disturb is on`() = runTest {
+        val graph = graph()
+        graph.centre()
+        output.mayBeMuted = true
+        graph.save(alert())
+        pass(clock, 1_000)
+        assertTrue(siren.sounding)
+        assertTrue("the siren may be playing for nobody", output.showing.values.single().insistent)
+    }
+
+    @Test
+    fun `an SOS from before this phone joined is shown without the siren`() = runTest {
+        val graph = graph()
+        val centre = graph.centre()
+        graph.family.info.update { it?.copy(joinedAt = clock.now()) }
+        graph.save(alert(age = 60_000))
+        pass(clock, 5_000)
+        assertEquals(0, siren.starts)
+        assertEquals(FakeOutput.Shown(acknowledged = true, insistent = true), output.showing.values.single())
+        assertFalse("but nobody has said that they saw it", centre.isAcknowledged(centre.onlyAlert()))
+        graph.alerts.alerts.value = emptyList()
+        graph.save(alert())
+        pass(clock, 5_000)
+        assertTrue("one that comes now is another matter", siren.sounding)
+    }
+
+    @Test
+    fun `an SOS that goes on recording after its end is ended again, more and more slowly`() = runTest {
+        val graph = graph()
+        graph.centre()
+        val ended = alert().copy(endedAt = clock.now(), endKnownAt = clock.now())
+        graph.save(ended)
+        pass(clock, 5_000)
+        assertEquals(0, graph.alerts.endedAgain.size)
+        suspend fun goesOn(millis: Long) {
+            repeat((millis / 10_000).toInt()) {
+                graph.save(ended.copy(recordingAt = clock.now()))
+                pass(clock, 10_000)
+            }
+        }
+        pass(clock, 5_000)
+        goesOn(50_000)
+        assertEquals(1, graph.alerts.endedAgain.size)
+        goesOn(30_000)
+        assertEquals(2, graph.alerts.endedAgain.size)
+        goesOn(10 * 60_000)
+        assertTrue("${graph.alerts.endedAgain.size}", graph.alerts.endedAgain.size in 4..6)
+        val before = graph.alerts.endedAgain.size
+        graph.save(ended.copy(recordingAt = clock.now(), stoppedAt = clock.now() + 1))
+        pass(clock, 60 * 60_000)
+        assertEquals("it has stopped", before, graph.alerts.endedAgain.size)
+    }
+
+    @Test
+    fun `the siren test says when Do Not Disturb would mute it`() = runTest {
+        val centre = graph().centre()
+        output.muted = true
+        launch { assertEquals(SirenTest.MUTED, centre.testSiren(1_000)) }
+        pass(clock, 2_000)
+        siren.works = false
+        launch { assertEquals(SirenTest.FAILED, centre.testSiren(1_000)) }
+        pass(clock, 2_000)
+    }
+
+    @Test
     fun `the siren test stops by itself but not during an SOS`() = runTest {
         val graph = graph()
         val centre = graph.centre()
-        val quiet = launch { assertTrue(centre.testSiren(3_000)) }
+        val quiet = launch { assertEquals(SirenTest.PLAYED, centre.testSiren(3_000)) }
         pass(clock, 1_000)
         assertTrue(siren.sounding)
         pass(clock, 3_000)

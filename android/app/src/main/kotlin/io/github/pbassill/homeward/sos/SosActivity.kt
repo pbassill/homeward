@@ -34,9 +34,12 @@ class SosActivity : ComponentActivity() {
         setContent {
             HomewardTheme {
                 val family by graph.family.info.collectAsStateWithLifecycle()
+                val sos by graph.sosState.active.collectAsStateWithLifecycle()
                 SosScreen(
                     ready = family?.self?.role == Role.CHILD,
                     drill = drill,
+                    practising = sos?.drill == true,
+                    onStopPractice = { Sos.of(this).engine.stopPractice() },
                     onHeld = ::start,
                     onReal = { drill = false },
                     onClose = ::finishAndRemoveTask,
@@ -64,6 +67,8 @@ class SosActivity : ComponentActivity() {
         setTurnScreenOn(false)
         val engine = Sos.of(this).engine
         val drill = drill
+        // An earlier SOS may still be going on, so only this count shows that this hold has been heard.
+        val before = engine.holdsHeard.value
         try {
             SosService.start(this, drill)
         } catch (e: RuntimeException) {
@@ -72,7 +77,7 @@ class SosActivity : ComponentActivity() {
         }
         // Not tied to this activity, which may be gone before the service answers.
         val heard = graph.scope.launch {
-            if (withTimeoutOrNull(SERVICE_MILLIS) { engine.needsService.first { it } } != null) return@launch
+            if (withTimeoutOrNull(SERVICE_MILLIS) { engine.holdsHeard.first { it > before } } != null) return@launch
             Logs.warn("the SOS service did not answer; going on without it")
             engine.begin(drill)
         }

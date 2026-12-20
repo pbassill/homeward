@@ -23,9 +23,28 @@ import io.github.pbassill.homeward.ui.Notice
 import io.github.pbassill.homeward.ui.NoticeKind
 import io.github.pbassill.homeward.ui.SecondaryButton
 
-/** It looks the same whether or not an SOS is already going on. */
+/** Practice records sound and video like the real thing, so it says so for as long as it runs, and anyone can stop it. */
 @Composable
-fun SosScreen(ready: Boolean, drill: Boolean, onHeld: () -> Unit, onReal: () -> Unit, onClose: () -> Unit) {
+fun PracticeRunning(onStop: () -> Unit) {
+    Notice(stringResource(R.string.sos_drill_running))
+    SecondaryButton(stringResource(R.string.sos_drill_stop), onStop)
+}
+
+/**
+ * It looks the same whether or not a real SOS is already going on.
+ *
+ * @param practising practice is being recorded now.
+ */
+@Composable
+fun SosScreen(
+    ready: Boolean,
+    drill: Boolean,
+    practising: Boolean,
+    onStopPractice: () -> Unit,
+    onHeld: () -> Unit,
+    onReal: () -> Unit,
+    onClose: () -> Unit,
+) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -45,6 +64,8 @@ fun SosScreen(ready: Boolean, drill: Boolean, onHeld: () -> Unit, onReal: () -> 
                     stringResource(if (drill) R.string.sos_drill_button_action else R.string.sos_button_action),
                     onHeld,
                 )
+                // Below the button, which must not move.
+                if (practising) PracticeRunning(onStopPractice)
                 Text(
                     stringResource(if (drill) R.string.sos_drill_text else R.string.sos_text),
                     style = MaterialTheme.typography.titleLarge,

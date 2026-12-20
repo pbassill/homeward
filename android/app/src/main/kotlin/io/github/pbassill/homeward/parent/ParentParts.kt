@@ -10,6 +10,7 @@ import io.github.pbassill.homeward.alert.Siren
 import io.github.pbassill.homeward.alert.recording.EvidenceJobs
 import io.github.pbassill.homeward.contract.Graph
 import io.github.pbassill.homeward.contract.StoreArea
+import io.github.pbassill.homeward.contract.relayNow
 import io.github.pbassill.homeward.parent.internet.Draft
 import io.github.pbassill.homeward.parent.internet.PolicyBook
 import io.github.pbassill.homeward.parent.place.What3Words
@@ -32,10 +33,10 @@ data class ParentSettings(val what3wordsKey: String? = null, val phrases: List<S
  * made only when a screen first asks for it, so a fault there cannot stop an alert.
  */
 class ParentParts private constructor(val app: Context, val graph: Graph, siren: Siren) {
-    val alertNotices = AlertNotices(app, graph.family)
+    val alertNotices = AlertNotices(app, graph.family, graph.clock)
     val alerts = AlertCentre(graph, siren, alertNotices)
 
-    val messageNotices by lazy { MessageNotices(app, graph.family, graph.clock) }
+    val messageNotices by lazy { MessageNotices(app, graph.family, graph.clock, graph::relayNow) }
     val policies by lazy { PolicyBook(graph.stores, graph.family, graph.link, graph.peerStates, graph.clock) }
     val settings by lazy { graph.stores.open("parent-settings", StoreArea.PRIVATE, ParentSettings.serializer(), ParentSettings()) }
     val words by lazy { WordsFinder(graph.clock, What3Words()::wordsAt) }

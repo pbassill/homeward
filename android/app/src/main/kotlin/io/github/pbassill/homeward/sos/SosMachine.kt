@@ -21,17 +21,20 @@ sealed interface SosModel {
     /**
      * @property failures how often each part has failed in a row. Parts that work are not in it.
      * @property dropped parts given up for the moment because of heat or a low battery.
+     * @property heldAt when the child held the button for this one, on the clock that runs from boot. Null
+     * after a restart.
      */
     data class Active(
         val sos: SosRef,
         val failures: Map<Part, Int> = emptyMap(),
         val dropped: Set<Part> = emptySet(),
+        val heldAt: Long? = null,
     ) : SosModel
 }
 
 sealed interface SosEvent {
-    /** The child has held the button. [sos] is what to begin, if there is no SOS yet. */
-    data class Held(val sos: SosRef) : SosEvent
+    /** The child has held the button, [at] on the clock that runs from boot. [sos] is what to begin. */
+    data class Held(val sos: SosRef, val at: Long) : SosEvent
 
     /** An SOS was already active when this process started. */
     data class Resumed(val sos: SosRef) : SosEvent
@@ -42,12 +45,16 @@ sealed interface SosEvent {
     /** Somebody says it is over. Only a parent may. */
     data class EndAsked(val sosId: String, val byParent: Boolean) : SosEvent
 
+    /** Practice has lasted long enough, or whoever holds the phone has stopped it. It never ends a real one. */
+    data class PracticeOver(val sosId: String) : SosEvent
+
     /** The saved SOS has gone, because this phone has left its family. */
     data class Forgotten(val sosId: String) : SosEvent
 }
 
 /** What to do, in order. One that fails or hangs must not keep the next from being done. */
 sealed interface SosEffect {
+    /** Puts it in the place of any earlier one, so that there is no moment without an SOS. */
     data class Save(val sos: SosRef) : SosEffect
     data class Forget(val sosId: String) : SosEffect
     data object StayAwake : SosEffect
@@ -57,6 +64,9 @@ sealed interface SosEffect {
     data class Stop(val part: Part) : SosEffect
     data object DisplayOff : SosEffect
     data object WatchStrain : SosEffect
+
+    /** Sends [SosEvent.PracticeOver] after [SosMachine.PRACTICE_MILLIS]. It needs no network. */
+    data class LimitPractice(val sosId: String) : SosEffect
 
     /** Tells the parents whether [part] works. */
     data class Report(val part: Part, val failing: Boolean) : SosEffect
@@ -68,48 +78,68 @@ sealed interface SosEffect {
 data class SosStep(val model: SosModel, val effects: List<SosEffect> = emptyList())
 
 /**
- * Decides everything about an SOS, and does nothing itself. Nothing here ends an SOS except a parent's
- * word, or this phone leaving the family.
+ * Decides everything about an SOS, and does nothing itself. Nothing here ends a real SOS except a parent's
+ * word, or this phone leaving the family. Holding the button again can only put a new one in its place.
  */
 object SosMachine {
+    /** Two holds closer together than this are one call for help. */
+    const val SAME_PRESS_MILLIS = 30_000L
+
+    /** Practice records too, so it must not go on for long if nobody ends it. */
+    const val PRACTICE_MILLIS = 5 * 60_000L
+
     fun next(model: SosModel, event: SosEvent): SosStep = when (model) {
         SosModel.Idle -> whenIdle(event)
         is SosModel.Active -> whenActive(model, event)
     }
 
     private fun whenIdle(event: SosEvent): SosStep = when (event) {
-        is SosEvent.Held -> begin(event.sos)
-        is SosEvent.Resumed -> SosStep(
-            SosModel.Active(event.sos),
-            // The display is left alone: the phone may have been restarted by somebody who is now using it.
-            listOf(SosEffect.StayAwake) + startAll(event.sos, firstParts + otherParts) + SosEffect.WatchStrain,
-        )
+        is SosEvent.Held -> begin(event)
+        is SosEvent.Resumed ->
+            if (event.sos.drill) {
+                // Practice does not outlive a restart.
+                SosStep(SosModel.Idle, listOf(SosEffect.Forget(event.sos.sosId), SosEffect.Release))
+            } else {
+                SosStep(
+                    SosModel.Active(event.sos),
+                    // The display is left alone: the phone may have been restarted by somebody who is now using it.
+                    listOf(SosEffect.StayAwake) + startAll(event.sos, firstParts + otherParts) + SosEffect.WatchStrain,
+                )
+            }
         else -> SosStep(SosModel.Idle)
     }
 
     private fun whenActive(model: SosModel.Active, event: SosEvent): SosStep = when (event) {
-        is SosEvent.Held -> heldAgain(model, event.sos)
+        is SosEvent.Held -> heldAgain(model, event)
         is SosEvent.Resumed -> SosStep(model)
         is SosEvent.Working -> working(model, event)
         is SosEvent.Failed -> failed(model, event)
         is SosEvent.Strained -> strained(model, event.strain)
         is SosEvent.EndAsked ->
             if (event.byParent && event.sosId == model.sos.sosId) end(listOf(SosEffect.Forget(event.sosId))) else SosStep(model)
+        is SosEvent.PracticeOver ->
+            if (model.sos.drill && event.sosId == model.sos.sosId) end(listOf(SosEffect.Forget(event.sosId))) else SosStep(model)
         is SosEvent.Forgotten -> if (event.sosId == model.sos.sosId) end(emptyList()) else SosStep(model)
     }
 
-    private fun begin(sos: SosRef, dropped: Set<Part> = emptySet()) = SosStep(
-        SosModel.Active(sos, dropped = dropped),
-        listOf(SosEffect.Save(sos), SosEffect.StayAwake) + startAll(sos, firstParts) + SosEffect.DisplayOff +
-            startAll(sos, otherParts - dropped) + SosEffect.WatchStrain,
-    )
+    private fun begin(event: SosEvent.Held, dropped: Set<Part> = emptySet()): SosStep {
+        val sos = event.sos
+        val limit = if (sos.drill) listOf(SosEffect.LimitPractice(sos.sosId)) else emptyList()
+        return SosStep(
+            SosModel.Active(sos, dropped = dropped, heldAt = event.at),
+            listOf(SosEffect.Save(sos), SosEffect.StayAwake) + startAll(sos, firstParts) + SosEffect.DisplayOff +
+                startAll(sos, otherParts - dropped) + SosEffect.WatchStrain + limit,
+        )
+    }
 
-    private fun heldAgain(model: SosModel.Active, sos: SosRef): SosStep {
-        if (model.sos.drill && !sos.drill) {
-            // Practice has turned into the real thing. The parents must get a real alert, so this is a new SOS.
-            val fresh = begin(sos, model.dropped)
-            return fresh.copy(effects = listOf(SosEffect.Forget(model.sos.sosId)) + fresh.effects)
-        }
+    /**
+     * A child who presses again needs the parents again: they may have answered, or ended it, long ago. So it is
+     * a new SOS, with its own alarm, and a late end for the earlier one cannot touch it. It is counted from the
+     * press that began this one, so a child who keeps pressing is not kept waiting.
+     */
+    private fun heldAgain(model: SosModel.Active, event: SosEvent.Held): SosStep {
+        val isNews = model.sos.drill || model.heldAt == null || event.at - model.heldAt >= SAME_PRESS_MILLIS
+        if (!event.sos.drill && isNews) return begin(event, model.dropped)
         // It must look the same as the first time, whoever is holding the phone.
         return SosStep(model, listOf(SosEffect.DisplayOff) + startAll(model.sos, model.failures.keys.sorted()))
     }

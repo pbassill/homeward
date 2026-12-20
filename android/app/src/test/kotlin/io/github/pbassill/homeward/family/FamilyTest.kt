@@ -21,6 +21,7 @@ import io.github.pbassill.homeward.contract.LocationMode
 import io.github.pbassill.homeward.contract.MediaItem
 import io.github.pbassill.homeward.contract.Notices
 import io.github.pbassill.homeward.contract.StartReason
+import io.github.pbassill.homeward.contract.Stopping
 import io.github.pbassill.homeward.core.crypto.ContentKeys
 import io.github.pbassill.homeward.core.crypto.P256
 import io.github.pbassill.homeward.core.crypto.ParentsKey
@@ -46,6 +47,7 @@ import io.github.pbassill.homeward.parent.internet.SaveResult
 import io.github.pbassill.homeward.parent.place.WatchLease
 import io.github.pbassill.homeward.parent.problemText
 import io.github.pbassill.homeward.sos.Sos
+import io.github.pbassill.homeward.sos.SosMachine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -58,6 +60,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -241,6 +244,7 @@ class FamilyTest {
         assertEquals(parent2.id, parent1.alert?.endedBy)
         until("the camera and the microphone are let go") { child.hardware.inUse == 0 && !child.hardware.awake }
         until("the location rests") { child.graph.location.mode.value != LocationMode.SOS }
+        until("the child's phone has confirmed it to both") { parents.all { it.alert?.stopping == Stopping.CONFIRMED } }
 
         val picture = untilRecorded(parent1, sosId, MediaTrack.AV).first()
         assertTrue("the last file is kept too", "picture" in parent1.graph.mediaDownload.open(picture).decodeToString())
@@ -273,7 +277,7 @@ class FamilyTest {
 
     @Test
     fun `an SOS goes on after a restart, before the PIN, and the end that comes meanwhile waits for the unlock`() = inFamily {
-        val sosId = raise(drill = true)
+        val sosId = raise()
         val before = untilRecorded(parent1, sosId, MediaTrack.AUDIO, atLeast = 2).maxOf { it.seq }
 
         child.die()
@@ -296,6 +300,70 @@ class FamilyTest {
         child.graph.onStart(StartReason.BOOT)
         until("it ends at the unlock") { childSos == null && child.hardware.inUse == 0 }
         assertEquals("Child 1", child.graph.family.info.value?.self?.name)
+    }
+
+    @Test
+    fun `a child who presses again after a parent has answered is heard again`() = inFamily {
+        val first = raise()
+        for (parent in parents) parent.parts.alerts.acknowledge(checkNotNull(parent.alert))
+        until("it is quiet") { parents.none { it.siren.sounding } }
+
+        jump(31_000)
+        val second = raise()
+        assertNotEquals(first, second)
+        assertEquals("both are kept", listOf(second, first), parent1.parts.alerts.alerts.value.map { it.sosId })
+        until("what is recorded now belongs to the new one") { recorded(parent1, second, MediaTrack.AUDIO).isNotEmpty() }
+    }
+
+    @Test
+    fun `a child who presses again before hearing that a parent ended it is heard again`() = inFamily {
+        val first = raise()
+        child.die()
+        assertTrue(parent1.parts.alerts.end(checkNotNull(parent1.alert)))
+        until("it is over for the parents") { parents.none { it.siren.sounding } && parent2.alert?.isActive == false }
+
+        jump(31_000)
+        // The child's phone is back, and the child presses before the end can reach it.
+        relay.tellsNothingTo = child.id
+        child.start()
+        child.graph.onStart(StartReason.BOOT)
+        val second = raise()
+        relay.tellsNothingTo = null
+        assertNotEquals(first, second)
+        until("the late end has been dealt with") { child.graph.link.state.value == LinkState.Connected }
+        assertEquals("it did not end the new one", second, childSos?.sosId)
+        assertTrue(checkNotNull(parent2.alert).isActive)
+    }
+
+    @Test
+    fun `an end that was lost is sent again until the child's phone has stopped`() = inFamily {
+        val sosId = raise()
+        until("a place has come") {
+            childIsAt(51.5)
+            parent1.alert?.latest != null
+        }
+        relay.loses = { it.from == parent1.id && it.to == child.id }
+        assertTrue(parent1.parts.alerts.end(checkNotNull(parent1.alert)))
+        until("it is over for the parents") { parents.all { it.alert?.isActive == false } }
+        assertEquals("it is not over where it matters", sosId, childSos?.sosId)
+        relay.loses = { false }
+
+        var lat = 51.5
+        until("the child's phone has stopped, and has said so", millis = 60_000) {
+            lat += 0.001
+            childIsAt(lat)
+            childSos == null && parents.all { it.alert?.stopping == Stopping.CONFIRMED }
+        }
+        until("the camera and the microphone are let go") { child.hardware.inUse == 0 }
+    }
+
+    @Test
+    fun `practice ends by itself, and the parents learn it from the child's phone`() = inFamily {
+        raise(drill = true)
+        jump(SosMachine.PRACTICE_MILLIS)
+        until("it has stopped") { childSos == null && child.hardware.inUse == 0 }
+        until("the parents know") { parents.all { it.alert?.stopping == Stopping.CONFIRMED && !it.siren.sounding } }
+        assertEquals(child.id, parent1.alert?.endedBy)
     }
 
     @Test
@@ -393,9 +461,12 @@ class FamilyTest {
         timeAt = now
     }
 
-    private suspend fun until(what: String, condition: suspend () -> Boolean) {
+    /** As if this much time had gone by, on the clock that only runs forward. */
+    private fun jump(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+
+    private suspend fun until(what: String, millis: Long = 40_000, condition: suspend () -> Boolean) {
         try {
-            withTimeout(40_000) {
+            withTimeout(millis) {
                 while (!condition()) {
                     letTimePass()
                     delay(20)

@@ -38,6 +38,7 @@ class RelayLink(
 ) : Link {
     override val state get() = engine.state
     override val lastHeardAt get() = engine.lastHeardAt
+    override val clockAhead get() = engine.clockAhead
 
     override suspend fun send(payload: Payload, to: String): Queued = withContext(Dispatchers.IO) {
         val identity = checkNotNull(family.identity.value) { "this phone is not paired" }

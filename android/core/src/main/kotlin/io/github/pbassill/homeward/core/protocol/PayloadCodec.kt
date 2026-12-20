@@ -77,7 +77,7 @@ object PayloadCodec {
             is Payload.Watch -> payload.until >= 0
             is Payload.Location -> payload.loc.isValid()
             is Payload.LocationTrack -> payload.loc.isValid()
-            is Payload.Status -> payload.status.battery in 0..100 && payload.status.at >= 0
+            is Payload.Status -> payload.status.battery in 0..100 && payload.status.at >= 0 && payload.status.sos?.let { Ids.isValid(it.sosId) } != false
             is Payload.SosStart -> Ids.isValid(payload.sosId) && payload.loc?.isValid() != false
             is Payload.SosLocation -> Ids.isValid(payload.sosId) && payload.loc.isValid()
             is Payload.SosSafe -> Ids.isValid(payload.sosId)

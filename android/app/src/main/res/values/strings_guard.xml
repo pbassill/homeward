@@ -10,7 +10,7 @@
 
     <!-- Overview -->
     <string name="guard_parents_title">For parents</string>
-    <string name="guard_parents_text">Set-up and checks for this phone. Change the internet times and websites on a parent\'s phone.</string>
+    <string name="guard_parents_text">Set-up and checks for this phone. Change the internet times and websites on a parent\'s phone.\n\nWhen the child holds the SOS button, this phone records sound and video and sends them to the parents until a parent ends the SOS. Practice does the same for at most 5 minutes. Make sure that the child knows this.</string>
     <string name="guard_not_available">These controls are not available on this phone.</string>
     <string name="guard_internet">Internet</string>
     <string name="guard_internet_on">On</string>
@@ -133,4 +133,6 @@
     <string name="guard_problem_installs">The block on installing apps is not as you set it.</string>
     <string name="guard_problem_location_off">Location is off on this phone.</string>
     <string name="guard_problem_battery">Android may put Homeward to sleep to save battery. Follow the battery step in the set-up guide.</string>
+    <string name="guard_problem_notice_hidden">The notice that says Homeward manages this phone is turned off. Turn it on again in Settings, Apps, Homeward, Notifications.</string>
+    <string name="guard_problem_other_browser">Another browser is installed. The website list may not work in it.</string>
 </resources>

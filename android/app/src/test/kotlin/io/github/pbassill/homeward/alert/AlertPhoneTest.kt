@@ -11,6 +11,7 @@ import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.contract.Alert
+import io.github.pbassill.homeward.contract.fakes.FakeClock
 import io.github.pbassill.homeward.contract.fakes.FakeFamily
 import io.github.pbassill.homeward.core.encoding.Ids
 import io.github.pbassill.homeward.core.protocol.Role
@@ -34,7 +35,7 @@ class AlertPhoneTest {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val family = FakeFamily.of(Role.PARENT)
     private val child = family.info.value!!.children[0]
-    private val notices = AlertNotices(context, family)
+    private val notices = AlertNotices(context, family, FakeClock())
     private val alert = Alert(Ids.random(), child.id, 1_000, 1_000, locations = listOf(loc(2_000)))
 
     private fun shown(): Notification = manager.activeNotifications.single().notification

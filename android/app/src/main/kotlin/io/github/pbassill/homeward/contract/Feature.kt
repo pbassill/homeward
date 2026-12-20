@@ -96,3 +96,6 @@ interface Navigator {
 
     fun back()
 }
+
+/** The time by the relay's clock. Use it to judge how old something is that the relay gave a time to. */
+fun Graph.relayNow(): Long = clock.now() - link.clockAhead.value

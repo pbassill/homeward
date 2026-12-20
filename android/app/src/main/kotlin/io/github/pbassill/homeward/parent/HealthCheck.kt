@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import io.github.pbassill.homeward.Logs
 import io.github.pbassill.homeward.alert.AlertNotices
+import io.github.pbassill.homeward.alert.DoNotDisturb
 
 enum class Health {
     GOOD,
@@ -22,7 +23,9 @@ enum class Health {
 }
 
 /** What an SOS needs of this parent's phone. */
-enum class HealthItem { NOTIFICATIONS, SOS_CHANNEL, FULL_SCREEN, DO_NOT_DISTURB, TOTAL_SILENCE, BATTERY, BACKGROUND, EXACT_ALARMS }
+enum class HealthItem {
+    NOTIFICATIONS, SOS_CHANNEL, FULL_SCREEN, DO_NOT_DISTURB, ALARMS_IN_DND, TOTAL_SILENCE, BATTERY, BACKGROUND, EXACT_ALARMS
+}
 
 /** @property fix opens the setting, where there is one. */
 data class Finding(val item: HealthItem, val health: Health, val fix: Intent? = null)
@@ -31,6 +34,7 @@ data class Finding(val item: HealthItem, val health: Health, val fix: Intent? = 
 class HealthCheck(private val app: Context, private val notices: AlertNotices) {
     private val manager = app.getSystemService(NotificationManager::class.java)
     private val ours = Uri.fromParts("package", app.packageName, null)
+    private val quiet = DoNotDisturb(manager)
 
     fun look(): List<Finding> {
         // Access to Do Not Disturb only counts for the channel once it is made again.
@@ -54,8 +58,11 @@ class HealthCheck(private val app: Context, private val notices: AlertNotices) {
                 if (hasAccess) channel else Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS),
             ),
             Finding(
-                HealthItem.TOTAL_SILENCE,
-                check { manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_NONE },
+                HealthItem.ALARMS_IN_DND, check { !quiet.wouldMuteAlarms() },
+                if (hasAccess) Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS) else Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS),
+            ),
+            Finding(
+                HealthItem.TOTAL_SILENCE, check { !quiet.isTotalSilence() },
                 Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS),
             ),
             Finding(

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.down
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
@@ -112,8 +113,9 @@ class SosServiceTest {
             deliver(startedService())
             assertTrue(checkNotNull(app.fake.sosState.active.value).drill)
         }
+        app.pass(5_000)
         open(SosActivity.intent(app, drill = true)).use {
-            compose.onNodeWithText(app.getString(R.string.sos_drill_real)).performClick()
+            compose.onNodeWithText(app.getString(R.string.sos_drill_real)).performScrollTo().performClick()
             compose.onNode(button).performSemanticsAction(SemanticsActions.OnLongClick)
             deliver(startedService())
             assertFalse(checkNotNull(app.fake.sosState.active.value).drill)

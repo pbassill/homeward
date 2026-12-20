@@ -53,9 +53,7 @@ class PairingTest {
     }
 
     @Test
-    fun `codes run out and never print their secrets`() {
-        assertFalse(child.isExpired(999))
-        assertTrue(child.isExpired(1_000))
+    fun `codes never print their secrets`() {
         assertEquals("PairingCode(role=PARENT)", parent.toString())
     }
 

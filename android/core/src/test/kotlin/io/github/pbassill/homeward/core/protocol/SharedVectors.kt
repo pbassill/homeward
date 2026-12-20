@@ -66,7 +66,12 @@ data class SharedVectors(
         val signedString: String,
         val signPub: String,
         val next: List<NextRoster>,
+        val chains: List<Chain>,
     )
+
+    /** Every step is applied in turn until one fails. Then the phone must hold the version [endsAt]. */
+    @Serializable
+    data class Chain(val name: String, val held: SignedRoster, val steps: List<SignedRoster>, val valid: Boolean, val endsAt: Long)
 
     @Serializable
     data class NextRoster(val name: String, val roster: SignedRoster, val valid: Boolean)

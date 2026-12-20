@@ -168,7 +168,7 @@ class GuardScreensTest {
         val others = setOf(
             StatusProblem.LOCATION_NO_FIX, StatusProblem.BATTERY_SAVER_ON, StatusProblem.CLOCK_WRONG, StatusProblem.SOS_AUDIO_FAILED,
             StatusProblem.SOS_VIDEO_FAILED, StatusProblem.SOS_SMS_FAILED, StatusProblem.SOS_NOT_RECEIVED_BY_RELAY, StatusProblem.STORAGE_LOW,
-            StatusProblem.STORAGE_DAMAGED, StatusProblem.KEYS_UNAVAILABLE,
+            StatusProblem.STORAGE_DAMAGED, StatusProblem.KEYS_UNAVAILABLE, StatusProblem.RELAY_STORAGE_FULL, StatusProblem.ROSTER_OUT_OF_DATE,
         )
         for (problem in StatusProblem.entries - others) assertNotNull(problem.name, textFor(problem))
     }

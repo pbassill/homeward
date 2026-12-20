@@ -17,6 +17,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pbassill.homeward.R
+import io.github.pbassill.homeward.alert.SirenTest
 import io.github.pbassill.homeward.ui.Body
 import io.github.pbassill.homeward.ui.Fact
 import io.github.pbassill.homeward.ui.LocalGraph
@@ -95,7 +96,7 @@ private fun SirenTest() {
     val alerts = parentParts().alerts
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf(SirenTest.PLAYED) }
     Body(stringResource(R.string.parent_siren_test_text))
     PrimaryButton(
         stringResource(R.string.parent_siren_test),
@@ -103,7 +104,7 @@ private fun SirenTest() {
             playing = true
             scope.launch {
                 try {
-                    failed = !alerts.testSiren(SIREN_TEST_MILLIS)
+                    result = alerts.testSiren(SIREN_TEST_MILLIS)
                 } finally {
                     playing = false
                 }
@@ -111,7 +112,11 @@ private fun SirenTest() {
         },
         busy = playing,
     )
-    if (failed) Notice(stringResource(R.string.parent_siren_failed), NoticeKind.PROBLEM)
+    when (result) {
+        SirenTest.PLAYED -> Unit
+        SirenTest.FAILED -> Notice(stringResource(R.string.parent_siren_failed), NoticeKind.PROBLEM)
+        SirenTest.MUTED -> Notice(stringResource(R.string.parent_siren_muted), NoticeKind.PROBLEM)
+    }
 }
 
 private const val SIREN_TEST_MILLIS = 3_000L
@@ -131,6 +136,7 @@ private val HealthItem.text: Pair<Int, Int>
         HealthItem.SOS_CHANNEL -> R.string.parent_health_channel to R.string.parent_health_channel_why
         HealthItem.FULL_SCREEN -> R.string.parent_health_full_screen to R.string.parent_health_full_screen_why
         HealthItem.DO_NOT_DISTURB -> R.string.parent_health_dnd to R.string.parent_health_dnd_why
+        HealthItem.ALARMS_IN_DND -> R.string.parent_health_dnd_alarms to R.string.parent_health_dnd_alarms_why
         HealthItem.TOTAL_SILENCE -> R.string.parent_health_silence to R.string.parent_health_silence_why
         HealthItem.BATTERY -> R.string.parent_health_battery to R.string.parent_health_battery_why
         HealthItem.BACKGROUND -> R.string.parent_health_background to R.string.parent_health_background_why

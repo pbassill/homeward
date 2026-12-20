@@ -1,5 +1,6 @@
 package io.github.pbassill.homeward.link
 
+import io.github.pbassill.homeward.core.ProtocolException
 import io.github.pbassill.homeward.core.crypto.P256
 import io.github.pbassill.homeward.core.crypto.Signatures
 import io.github.pbassill.homeward.core.encoding.B64u
@@ -8,7 +9,9 @@ import io.github.pbassill.homeward.core.encoding.Ids
 import io.github.pbassill.homeward.core.protocol.Address
 import io.github.pbassill.homeward.core.protocol.Envelope
 import io.github.pbassill.homeward.core.protocol.Retain
+import io.github.pbassill.homeward.core.protocol.Role
 import io.github.pbassill.homeward.core.protocol.Roster
+import io.github.pbassill.homeward.core.protocol.Rosters
 import io.github.pbassill.homeward.core.protocol.SignedRoster
 import io.github.pbassill.homeward.core.protocol.authString
 import kotlinx.serialization.KSerializer
@@ -28,7 +31,7 @@ import java.util.concurrent.LinkedBlockingQueue
 class FakeRelay : Dispatcher(), AutoCloseable {
     class Stored(val cursor: Long, val envelope: Envelope, val receivedAt: Long)
     private class Segment(val index: Long, val startedAt: Long)
-    private class Join(var state: String = "waiting", var request: JoinRequest? = null)
+    private class Join(val creator: String, var state: String = "waiting", var request: JoinRequest? = null)
 
     private val server = MockWebServer()
     private val sessions = mutableMapOf<String, String>()
@@ -38,6 +41,13 @@ class FakeRelay : Dispatcher(), AutoCloseable {
 
     var setupToken = "test-setup-token"
     var roster: SignedRoster? = null
+        set(value) {
+            field = value
+            if (value != null && value !in rosters) rosters += value
+        }
+
+    /** Every roster it has accepted, in order. */
+    val rosters = mutableListOf<SignedRoster>()
     val envelopes = mutableListOf<Stored>()
 
     /** Everything accepted from the phones, `live` envelopes included, in order. */
@@ -51,9 +61,21 @@ class FakeRelay : Dispatcher(), AutoCloseable {
     var now: () -> Long = { RECEIVED_AT }
     val requests = mutableListOf<String>()
 
+    /** A phone that can send but is not given its stream, as on a bad connection. */
+    @Volatile
+    var tellsNothingTo: String? = null
+
+    /** Accepts these and then delivers them to nobody, as if they had run out before the phone was back. */
+    @Volatile
+    var loses: (Envelope) -> Boolean = { false }
+
     /** Answers instead of the relay when it returns something. */
     @Volatile
     var interfere: (RecordedRequest) -> MockResponse? = { null }
+
+    /** Answers instead of the relay after it has done its work, so that the phone cannot know whether it did. */
+    @Volatile
+    var afterwards: (RecordedRequest) -> MockResponse? = { null }
 
     val url: String get() = server.url("/").toString().trimEnd('/')
 
@@ -69,6 +91,14 @@ class FakeRelay : Dispatcher(), AutoCloseable {
 
     @Synchronized
     fun forgetSessions() = sessions.clear()
+
+    /** Goes back to an earlier roster, as a relay that is restored from a backup does. */
+    @Synchronized
+    fun restoreRoster(old: SignedRoster) {
+        rosters.retainAll { versionOf(it) <= versionOf(old) }
+        roster = old
+        sessions.clear()
+    }
 
     @Synchronized
     fun endStreams() {
@@ -100,8 +130,12 @@ class FakeRelay : Dispatcher(), AutoCloseable {
         val path = request.url.encodedPath.removePrefix("/v1/")
         synchronized(this) { requests += "${request.method} $path" }
         interfere(request)?.let { return it }
-        return synchronized(this) { answer(request, path.split('/')) }
+        val answer = synchronized(this) { answer(request, path.split('/')) }
+        return afterwards(request) ?: answer
     }
+
+    @Synchronized
+    fun forgetJoins() = joins.clear()
 
     private fun answer(request: RecordedRequest, path: List<String>): MockResponse {
         val body = request.body?.utf8().orEmpty()
@@ -128,8 +162,12 @@ class FakeRelay : Dispatcher(), AutoCloseable {
         return when {
             path == listOf("roster") && request.method == "GET" -> json(SignedRoster.serializer(), checkNotNull(roster))
             path == listOf("roster") -> putRoster(HomewardJson.decodeFromString(SignedRoster.serializer(), body))
+            path == listOf("rosters") -> {
+                val page = rosters.filter { versionOf(it) > request.after() }.take(ROSTERS_A_PAGE)
+                json(RosterList.serializer(), RosterList(page, page.lastOrNull()?.let(::versionOf)))
+            }
             path == listOf("joins") -> {
-                joins[HomewardJson.decodeFromString(CreateJoin.serializer(), body).joinId] = Join()
+                joins[HomewardJson.decodeFromString(CreateJoin.serializer(), body).joinId] = Join(device)
                 MockResponse(code = 201)
             }
             path[0] == "joins" -> {
@@ -141,8 +179,10 @@ class FakeRelay : Dispatcher(), AutoCloseable {
                 val known = envelopes.firstOrNull { it.envelope.id == envelope.id }
                 if (Ids.isValid(envelope.to) && devices().none { it.id == envelope.to }) return refuse(400, "unknown_recipient")
                 if (known == null) posted += envelope
+                if (loses(envelope)) return json(Accepted.serializer(), Accepted(1, now()), 202)
                 json(Accepted.serializer(), Accepted(known?.cursor ?: deliver(envelope), known?.receivedAt ?: now()), 202)
             }
+            path == listOf("stream") && device == tellsNothingTo -> refuse(503, "busy")
             path == listOf("stream") -> stream(device, checkNotNull(request.url.queryParameter("after")).toLong())
             path[0] == "media" && request.method == "PUT" -> putMedia(path.drop(1), device, request)
             path[0] == "media" && request.method == "DELETE" -> {
@@ -180,10 +220,11 @@ class FakeRelay : Dispatcher(), AutoCloseable {
     }
 
     private fun joinRoster(joinId: String): MockResponse {
-        val device = joins[joinId]?.request?.device ?: return refuse(404, "not_found")
-        val now = checkNotNull(roster)
-        val listed = devices().any { it.id == device }
-        val reply = if (listed) JoinRoster(body = now.body, by = now.by, sig = now.sig) else JoinRoster(state = "waiting")
+        val join = joins[joinId] ?: return refuse(404, "not_found")
+        val device = join.request?.device ?: return refuse(404, "not_found")
+        // The new phone can check only what the parent whose code it read has signed.
+        val found = rosters.lastOrNull { it.by == join.creator && parse(it).devices.any { listed -> listed.id == device } }
+        val reply = found?.let { JoinRoster(body = it.body, by = it.by, sig = it.sig) } ?: JoinRoster(state = "waiting")
         return json(JoinRoster.serializer(), reply)
     }
 
@@ -204,6 +245,12 @@ class FakeRelay : Dispatcher(), AutoCloseable {
     private fun putRoster(next: SignedRoster): MockResponse {
         if (next == roster) return MockResponse(code = 204)
         if (versionOf(next) <= versionOf(checkNotNull(roster))) return refuse(409, "stale_roster")
+        if (devices().none { it.id == next.by && it.role == Role.PARENT }) return refuse(403, "roster_issuer")
+        try {
+            Rosters.verifyNext(parse(checkNotNull(roster)), next)
+        } catch (_: ProtocolException) {
+            return refuse(403, "roster_signature")
+        }
         val before = devices().map { it.id }
         roster = next
         (before - devices().map { it.id }.toSet()).forEach(::forget)
@@ -269,6 +316,9 @@ class FakeRelay : Dispatcher(), AutoCloseable {
 
     companion object {
         const val RECEIVED_AT = 1_760_000_005_000
+
+        /** Few, so that the tests see a phone ask for the next page. */
+        private const val ROSTERS_A_PAGE = 2
         private const val END = "end"
 
         fun <T> json(serializer: KSerializer<T>, value: T, code: Int = 200) =

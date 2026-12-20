@@ -59,6 +59,9 @@ class LinkEngineTest {
 
         @Volatile
         var skew: Long? = null
+
+        @Volatile
+        var stuck: Boolean? = null
         val received = CopyOnWriteArrayList<Incoming>()
         val cursor = stores.open("cursor", StoreArea.DEVICE, Long.serializer(), 0L)
         val outbox = Outbox(File(dir, "outbox"), clock, problems)
@@ -68,7 +71,9 @@ class LinkEngineTest {
             HeldEnvelopes(File(dir, "held"), problems),
             lazy { PayloadType.entries.associateWith { listOf(PayloadHandler { received += it }) } },
         )
-        val engine = LinkEngine(store, dispatcher, outbox, cursor, phone.vault.signer, clock, ::RelayApi, onClockSkew = { skew = it })
+        val engine = LinkEngine(
+            store, dispatcher, outbox, cursor, phone.vault.signer, clock, ::RelayApi, onClockSkew = { skew = it }, onRosterStuck = { stuck = it },
+        )
         val link = RelayLink(store, outbox, engine, phone.vault.signer, clock, problems)
 
         fun start() = apply { scope.launch { engine.run() } }
@@ -186,6 +191,90 @@ class LinkEngineTest {
         phone.store.updateRoster(newer, family.signed(newer))
         phone.start().connected()
         waitUntil("the relay has the newer roster") { relay.roster == family.signed(newer).copy(sig = relay.roster!!.sig) }
+    }
+
+    @Test
+    fun `a phone that missed a change of parents follows it step by step, and reads again what it refused`() = runBlocking {
+        val newParent = TestPhone(Role.PARENT)
+        val everyone = listOf(family.parent1, family.parent2, family.child1, family.child2)
+        relay.roster = family.signed(family.roster(2, everyone + newParent), by = family.parent1)
+        relay.roster = family.signed(family.roster(3, everyone - family.parent1 + newParent), by = newParent)
+        val child3 = TestPhone(Role.CHILD)
+        relay.roster = family.signed(family.roster(4, everyone - family.parent1 + newParent + child3), by = newParent)
+        val phone = Phone(family.child1)
+        // It got past this while it did not know the sender.
+        relay.deliver(family.envelope(newParent, family.child1.id, Payload.SosEnd(sosId, 1)), cursor = 4)
+        phone.cursor.update { 9 }
+        relay.deliver(family.envelope(family.parent2, Address.ALL, Payload.Broadcast("later")), cursor = 12)
+        phone.start()
+        waitUntil("the newest roster is held") { phone.store.info.value?.rosterVersion == 4L }
+        waitUntil("the end arrives after all") { phone.received.any { it.payload is Payload.SosEnd } }
+        waitUntil("the cursor is back where it was") { phone.cursor.value.value == 12L }
+        assertEquals("nothing is handled twice", 1, phone.received.count { it.payload is Payload.Broadcast })
+        assertEquals(false, phone.stuck)
+        assertEquals(
+            "the family is told of each phone that came or went",
+            setOf(newParent.id to true, family.parent1.id to false, child3.id to true),
+            phone.store.info.value?.changes?.mapTo(HashSet()) { it.phone.id to it.added },
+        )
+    }
+
+    @Test
+    fun `a chain with a bad step is followed up to there, and the phone says that it is stuck`() = runBlocking {
+        val newParent = TestPhone(Role.PARENT)
+        val stranger = TestPhone(Role.PARENT)
+        relay.roster = family.signed(family.roster(2, listOf(family.parent2, family.child1, newParent)), by = family.parent1)
+        relay.roster = family.signed(family.roster(3, listOf(stranger, family.child1)), by = stranger)
+        val phone = Phone(family.child1).start()
+        waitUntil("it says so") { phone.stuck == true }
+        assertEquals("the good step is kept: it removed a parent", 2L, phone.store.info.value?.rosterVersion)
+    }
+
+    @Test
+    fun `a parent signs the family again for a restored relay that does not know who changed it last`() = runBlocking {
+        val newParent = TestPhone(Role.PARENT)
+        val before = family.signed()
+        val second = family.roster(2, listOf(family.parent1, family.parent2, family.child1, newParent))
+        val third = family.roster(3, listOf(family.parent1, family.parent2, newParent))
+        val phone = Phone(family.parent1)
+        phone.store.updateRoster(second, family.signed(second))
+        phone.store.updateRoster(third, family.signed(third, by = newParent))
+        relay.restoreRoster(before)
+        phone.start()
+        waitUntil("the relay has a roster that it can check") { relay.roster?.by == family.parent1.id && relay.roster != before }
+        waitUntil("and this phone holds the same one") { phone.store.identity.value?.signedRoster == relay.roster }
+        assertEquals(4L, phone.store.info.value?.rosterVersion)
+        assertEquals(third.devices.map { it.id }, phone.store.identity.value?.roster?.devices?.map { it.id })
+        assertEquals(false, phone.stuck)
+    }
+
+    @Test
+    fun `an SOS logs in by itself, while everything else waits for a relay that does not answer`() = runBlocking {
+        val child = Phone(family.child1)
+        val first = java.util.concurrent.CountDownLatch(1)
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        relay.interfere = { request ->
+            // The first to log in is left hanging.
+            if (request.url.encodedPath == "/v1/auth/challenge" && asked.getAndIncrement() == 0) first.await()
+            null
+        }
+        child.link.send(Payload.CheckIn(1), Address.PARENTS)
+        child.start()
+        waitUntil("something is stuck") { asked.get() > 0 }
+        val queued = child.link.send(Payload.SosStart(sosId, 1, null, false), Address.PARENTS)
+        val inTime = child.link.awaitAccepted(queued.id, 6_000)
+        first.countDown()
+        assertTrue(inTime)
+    }
+
+    @Test
+    fun `the moment of joining is kept by the relay's clock`() = runBlocking {
+        relay.now = { System.currentTimeMillis() - 600_000 }
+        val phone = Phone(family.parent1)
+        val began = System.currentTimeMillis()
+        phone.store.save(checkNotNull(phone.store.identity.value).copy(pairedAt = began), family.secrets(family.parent1))
+        phone.start().connected()
+        assertEquals(began - 600_000.0, checkNotNull(phone.store.info.value?.joinedAt).toDouble(), 20_000.0)
     }
 
     @Test

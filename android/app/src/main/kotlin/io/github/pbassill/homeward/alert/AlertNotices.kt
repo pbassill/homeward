@@ -11,21 +11,26 @@ import android.os.PowerManager
 import io.github.pbassill.homeward.Logs
 import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.contract.Alert
+import io.github.pbassill.homeward.contract.Clock
 import io.github.pbassill.homeward.contract.Family
 import io.github.pbassill.homeward.contract.Notices
+import io.github.pbassill.homeward.contract.joinedAfter
 import io.github.pbassill.homeward.core.geo.OsGrid
 import io.github.pbassill.homeward.parent.Routes
 import io.github.pbassill.homeward.parent.Times
 import io.github.pbassill.homeward.parent.place.Geo
 import io.github.pbassill.homeward.parent.place.Point
 import io.github.pbassill.homeward.ui.MainActivity
+import kotlin.math.ceil
 
 /** The notification for an SOS, the screen it opens, and the wake lock while it sounds. */
-class AlertNotices(private val app: Context, private val family: Family) : AlertOutput {
+class AlertNotices(private val app: Context, private val family: Family, private val clock: Clock) : AlertOutput {
     private val manager = app.getSystemService(NotificationManager::class.java)
     private val lock = app.getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "homeward:alert").apply { setReferenceCounted(false) }
     private val shown = HashMap<String, String>()
+    private val insisting = HashSet<String>()
+    private val quiet = DoNotDisturb(manager)
 
     init {
         try {
@@ -55,11 +60,16 @@ class AlertNotices(private val app: Context, private val family: Family) : Alert
         manager.createNotificationChannels(listOf(sos, over))
     }
 
+    override fun sirenMayBeMuted(): Boolean = quiet.isOn()
+
+    override fun sirenIsMuted(): Boolean = quiet.mutesAlarmsNow()
+
     override fun show(alert: Alert, acknowledged: Boolean, insistent: Boolean) {
         val name = nameOf(alert)
         val title = app.getString(if (alert.drill) R.string.alert_notice_drill else R.string.alert_notice_sos, name)
         val text = when {
             !acknowledged -> app.getString(R.string.alert_notice_unseen)
+            family.info.value.joinedAfter(alert) -> app.getString(R.string.alert_from_before)
             alert.safeAt != null -> app.getString(R.string.alert_notice_safe, name)
             else -> app.getString(R.string.alert_notice_seen)
         }
@@ -73,8 +83,12 @@ class AlertNotices(private val app: Context, private val family: Family) : Alert
             .setPublicVersion(public)
             .setVisibility(if (acknowledged) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC)
         if (!acknowledged) builder.setFullScreenIntent(open(alert, dial = false), true)
+        val insists = insistent && !acknowledged
+        // Do Not Disturb may come on while the siren runs, and then this notice has to begin to sound.
+        if (insists && alert.key !in insisting) builder.setOnlyAlertOnce(false)
+        if (insists) insisting += alert.key else insisting -= alert.key
         val notice = builder.build()
-        if (insistent && !acknowledged) notice.flags = notice.flags or Notification.FLAG_INSISTENT
+        if (insists) notice.flags = notice.flags or Notification.FLAG_INSISTENT
         manager.notify(alert.key, ONGOING, notice)
         shown[alert.key] = content
     }
@@ -108,12 +122,17 @@ class AlertNotices(private val app: Context, private val family: Family) : Alert
     override fun ended(alert: Alert, byThisPhone: Boolean, quietly: Boolean) {
         manager.cancel(alert.key, ONGOING)
         shown -= alert.key
+        insisting -= alert.key
         if (byThisPhone) return
-        val by = alert.endedBy?.let { family.info.value?.peer(it)?.name } ?: app.getString(R.string.alert_other_parent)
+        val by = if (alert.endedBy == alert.child) {
+            app.getString(R.string.alert_over_itself)
+        } else {
+            app.getString(R.string.alert_over_by, alert.endedBy?.let { family.info.value?.peer(it)?.name } ?: app.getString(R.string.alert_other_parent))
+        }
         val builder = Notification.Builder(app, CHANNEL_OVER)
             .setSmallIcon(R.drawable.ic_notice)
             .setContentTitle(app.getString(if (alert.drill) R.string.alert_over_drill else R.string.alert_over_sos, nameOf(alert)))
-            .setContentText(app.getString(R.string.alert_over_by, by))
+            .setContentText(by)
             .setWhen(alert.endedAt ?: alert.receivedAt)
             .setShowWhen(true)
             .setAutoCancel(true)
@@ -141,11 +160,22 @@ class AlertNotices(private val app: Context, private val family: Family) : Alert
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /**
+     * This is read out to the operator, so a place from before the SOS says so first. It gives a time and not an age,
+     * because nobody looks at the clock again for a notification that is already showing.
+     */
     private fun placeText(alert: Alert): String? {
-        val loc = alert.latestLocation ?: return null
+        val now = clock.now()
+        val where = Whereabouts.of(alert, state = null, relayNow = now) ?: return null
+        val loc = where.sighting.loc
         val grid = OsGrid.fromWgs84(loc.lat, loc.lon)?.reference()
-        val place = listOfNotNull(grid, Geo.coordinates(Point(loc.lat, loc.lon))).joinToString("\n")
-        return place + "\n" + app.getString(R.string.alert_notice_place_time, Times.exactly(loc.at))
+        val lines = listOfNotNull(
+            app.getString(R.string.alert_notice_place_before).takeIf { where.freshness == Freshness.BEFORE },
+            grid,
+            Geo.coordinates(Point(loc.lat, loc.lon)),
+            app.getString(R.string.alert_notice_place_time, Times.exactly(loc.at, now), ceil(loc.acc).toInt()),
+        )
+        return lines.joinToString("\n")
     }
 
     private fun nameOf(alert: Alert): String =

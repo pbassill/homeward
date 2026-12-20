@@ -4,7 +4,11 @@ import io.github.pbassill.homeward.Logs
 import io.github.pbassill.homeward.contract.Alert
 import io.github.pbassill.homeward.contract.Graph
 import io.github.pbassill.homeward.contract.Incoming
+import io.github.pbassill.homeward.contract.Sighting
+import io.github.pbassill.homeward.contract.Stopping
 import io.github.pbassill.homeward.contract.StoreArea
+import io.github.pbassill.homeward.contract.joinedAfter
+import io.github.pbassill.homeward.contract.relayNow
 import io.github.pbassill.homeward.core.protocol.Address
 import io.github.pbassill.homeward.core.protocol.Payload
 import io.github.pbassill.homeward.core.protocol.Role
@@ -27,6 +31,8 @@ import kotlinx.serialization.builtins.serializer
 /** Names one child's SOS. A second child using the same id must not count as already seen. */
 val Alert.key: String get() = "$sosId:$child"
 
+enum class SirenTest { PLAYED, FAILED, MUTED }
+
 /** What [AlertCentre] does to the phone. Each may fail without stopping the others. */
 interface AlertOutput {
     /** @param insistent the siren is not playing, so the notification must make the noise by itself. */
@@ -42,6 +48,12 @@ interface AlertOutput {
 
     /** Keeps the processor running for a little longer than one check. */
     fun stayAwake()
+
+    /** Do Not Disturb is on in some form, so the siren may be playing without anybody hearing it. */
+    fun sirenMayBeMuted(): Boolean
+
+    /** Do Not Disturb mutes alarms, so the siren cannot be heard now. */
+    fun sirenIsMuted(): Boolean
 }
 
 /**
@@ -64,6 +76,7 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
     private val opened = HashSet<String>()
     private val told = HashSet<String>()
     private val tellAfter = HashMap<String, Long>()
+    private val endedAgain = HashMap<String, EndedAgain>()
     private var sounding = false
 
     /** Every alert, newest first, including any that could not be saved. */
@@ -74,6 +87,9 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
     val seen: StateFlow<Set<String>> get() = acknowledged.value
 
     fun isAcknowledged(alert: Alert): Boolean = alert.key in seen.value || graph.family.info.value?.self?.id in alert.seenBy
+
+    /** Nobody has to do anything here for this phone to stay quiet about it. */
+    fun needsNobody(alert: Alert): Boolean = isAcknowledged(alert) || graph.family.info.value.joinedAfter(alert)
 
     fun start() {
         graph.scope.launch {
@@ -103,7 +119,11 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
         (incoming.payload as? Payload.SosEnd)?.let { end ->
             unsaved.update { all ->
                 all.mapValues { (_, alert) ->
-                    if (alert.sosId == end.sosId && alert.isActive) alert.copy(endedAt = end.endedAt, endedBy = incoming.from.id) else alert
+                    if (alert.sosId == end.sosId && alert.isActive) {
+                        alert.copy(endedAt = end.endedAt, endedBy = incoming.from.id, endKnownAt = incoming.receivedAt)
+                    } else {
+                        alert
+                    }
                 }
             }
         }
@@ -122,14 +142,11 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
     /** Ends the SOS for everyone. False if the message could not even be queued: then nothing has changed. */
     suspend fun end(alert: Alert): Boolean {
         try {
-            if (graph.alerts.alerts.value.any { it.key == alert.key }) {
-                graph.alerts.end(alert.sosId)
-            } else {
-                val end = Payload.SosEnd(alert.sosId, graph.clock.now())
-                graph.link.send(end, alert.child)
-                graph.link.send(end, Address.PARENTS)
-                unsaved.update { it + (alert.key to alert.copy(endedAt = end.endedAt, endedBy = graph.family.info.value?.self?.id)) }
-            }
+            if (graph.alerts.alerts.value.any { it.key == alert.key }) graph.alerts.end(alert.sosId)
+            val saved = graph.alerts.alerts.value.mapTo(HashSet()) { it.key }
+            unsaved.value.values
+                .filter { it.child == alert.child && it.isActive && it.receivedAt <= alert.receivedAt && it.key !in saved }
+                .forEach { endUnsaved(it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: IllegalStateException) {
@@ -140,14 +157,30 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
         return true
     }
 
-    /** Plays the siren for a moment, for the health check. Returns whether it started. */
-    suspend fun testSiren(millis: Long): Boolean {
+    private suspend fun endUnsaved(alert: Alert) {
+        val end = Payload.SosEnd(alert.sosId, graph.clock.now())
+        graph.link.send(end, alert.child)
+        graph.link.send(end, Address.PARENTS)
+        val ended = alert.copy(endedAt = end.endedAt, endedBy = graph.family.info.value?.self?.id, endKnownAt = graph.relayNow())
+        unsaved.update { it + (alert.key to ended) }
+    }
+
+    /** Asks the child's phone once more to stop, because a parent pressed the button. False if it could not be queued. */
+    suspend fun endAgain(alert: Alert): Boolean = attempt("end the SOS again") { graph.alerts.endAgain(alert.sosId) } != null
+
+    /** Plays the siren for a moment, for the health check. */
+    suspend fun testSiren(millis: Long): SirenTest {
         testing.value = true
         try {
             step()
-            val started = sounding
+            val result = when {
+                !sounding -> SirenTest.FAILED
+                // Android says that it is playing, whether or not it lets it be heard.
+                attempt("look at Do Not Disturb") { output.sirenIsMuted() } == true -> SirenTest.MUTED
+                else -> SirenTest.PLAYED
+            }
             delay(millis)
-            return started
+            return result
         } finally {
             testing.value = false
             wake.trySend(Unit)
@@ -159,8 +192,9 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
         val self = graph.family.info.value?.self
         val all = if (self?.role == Role.PARENT) allAlerts() else emptyList()
         val active = all.filter { it.isActive }
-        val waiting = active.filter { !isAcknowledged(it) && isHeldBack(it) }
-        val ringing = active.filter { !isAcknowledged(it) } - waiting.toSet()
+        val unseen = active.filter { !needsNobody(it) }
+        val waiting = unseen.filter { isHeldBack(it) }
+        val ringing = unseen - waiting.toSet()
 
         if (ringing.isNotEmpty()) attempt("stay awake") { output.stayAwake() }
         sounding = if (ringing.isNotEmpty() || testing.value) {
@@ -169,18 +203,38 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
             attempt("stop the siren") { siren.stop() }
             false
         }
+        val insistent = !sounding || attempt("look at Do Not Disturb") { output.sirenMayBeMuted() } != false
         for (alert in active - waiting.toSet()) {
-            attempt("show the alert") { output.show(alert, isAcknowledged(alert), insistent = !sounding) }
+            attempt("show the alert") { output.show(alert, needsNobody(alert), insistent) }
         }
         if (ringing.any { opened.add(it.key) }) attempt("open the alert screen") { output.openScreen() }
         all.filter { !it.isActive }.forEach { finish(it, self?.id) }
         val untold = active.filter { it.key in seen.value && !tellOthers(it, self?.id) }
-        ringing.isNotEmpty() || waiting.isNotEmpty() || untold.isNotEmpty()
+        val unstopped = all.filter { it.stopping == Stopping.STILL_RECORDING && !stopAgain(it) }
+        ringing.isNotEmpty() || waiting.isNotEmpty() || untold.isNotEmpty() || unstopped.isNotEmpty()
+    }
+
+    private class EndedAgain(val because: Long, val at: Long, val wait: Long)
+
+    /**
+     * The child's phone is still recording although a parent has ended the SOS: the end may have run out, or gone
+     * with the phone of the parent who sent it. Each new sign of recording gets one more, at most once a minute and
+     * then less often. Returns false if there is one still to send.
+     */
+    private suspend fun stopAgain(alert: Alert): Boolean {
+        val sign = alert.recordingAt ?: return true
+        val last = endedAgain[alert.key]
+        if (last != null && sign <= last.because) return true
+        val now = graph.clock.elapsed()
+        if (last != null && now - last.at < last.wait) return false
+        if (attempt("end the SOS again") { graph.alerts.endAgain(alert.sosId) } == null) return false
+        endedAgain[alert.key] = EndedAgain(sign, now, if (last == null) END_AGAIN_MILLIS else minOf(last.wait * 2, END_AGAIN_LONGEST_MILLIS))
+        return true
     }
 
     private suspend fun finish(alert: Alert, self: String?) {
         if (isAcknowledged(alert) && attempt("look at the notices") { output.isShowing(alert.key) } != true) return
-        val old = graph.clock.now() - alert.receivedAt > OLD_MILLIS
+        val old = graph.relayNow() - alert.receivedAt > OLD_MILLIS
         attempt("say that the alert is over") { output.ended(alert, alert.endedBy == self, quietly = old) }
         acknowledged.update { it + alert.key }
     }
@@ -201,7 +255,7 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
      * old one is given a moment for the rest to arrive. A new one never waits.
      */
     private fun isHeldBack(alert: Alert): Boolean {
-        if (graph.clock.now() - alert.receivedAt < OLD_MILLIS) return false
+        if (graph.relayNow() - alert.receivedAt < OLD_MILLIS) return false
         val since = heldBack.getOrPut(alert.key) { graph.clock.elapsed() }
         return graph.clock.elapsed() - since < SETTLE_MILLIS
     }
@@ -214,7 +268,8 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
 
     private fun remember(incoming: Incoming, sosId: String) {
         val start = incoming.payload as? Payload.SosStart
-        val loc = start?.loc ?: (incoming.payload as? Payload.SosLocation)?.loc
+        val during = (incoming.payload as? Payload.SosLocation)?.loc
+        val loc = start?.loc ?: during
         unsaved.update { all ->
             val fresh = Alert(sosId, incoming.from.id, receivedAt = incoming.receivedAt)
             val before = all[fresh.key] ?: fresh
@@ -222,7 +277,10 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
                 startedAt = start?.startedAt ?: before.startedAt,
                 drill = start?.drill ?: before.drill,
                 locations = before.locations + listOfNotNull(loc),
+                latest = loc?.takeIf { during != null || before.latest == null }?.let { Sighting(it, incoming.receivedAt) } ?: before.latest,
                 safeAt = before.safeAt ?: incoming.receivedAt.takeIf { incoming.payload is Payload.SosSafe },
+                safeSentAt = before.safeSentAt ?: incoming.sentAt.takeIf { incoming.payload is Payload.SosSafe },
+                recordingAt = if (during != null) incoming.receivedAt else before.recordingAt,
             ))
         }
     }
@@ -245,5 +303,9 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
         const val SETTLE_MILLIS = 5_000L
         const val OLD_MILLIS = 10 * 60_000L
         private const val TELL_AGAIN_MILLIS = 5_000L
+
+        /** PROTOCOL 6: at most once a minute. */
+        const val END_AGAIN_MILLIS = 60_000L
+        private const val END_AGAIN_LONGEST_MILLIS = 15 * 60_000L
     }
 }

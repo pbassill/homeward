@@ -22,6 +22,7 @@ class PayloadTest {
         Payload.Location(loc),
         Payload.LocationTrack(loc),
         Payload.Status(PhoneStatus(1, 2, FilterState.BLOCKED, listOf("FROM_THE_FUTURE", StatusProblem.LOCATION_OFF.name), 50, "0.1.0")),
+        Payload.Status(PhoneStatus(1, 2, FilterState.ON, emptyList(), 50, "0.1.0", SosNow(Ids.random(), drill = true))),
         Payload.SosStart(id, 1, null, drill = false),
         Payload.SosLocation(id, loc),
         Payload.SosSafe(id),

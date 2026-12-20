@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
@@ -42,6 +43,10 @@ class SosEngine(
     private val jobs = ConcurrentHashMap<Part, Job>()
     private val serviceNeeded = MutableStateFlow(false)
     private val foreground = MutableStateFlow(0)
+    private val holds = MutableStateFlow(0)
+
+    /** How many holds of the button have reached this, so that `SosActivity` can tell that its own has. */
+    val holdsHeard = holds.asStateFlow()
 
     /** `SosService` stops itself when this turns false. */
     val needsService = serviceNeeded.asStateFlow()
@@ -66,7 +71,13 @@ class SosEngine(
     /** Only for the child's own hold of the button, through `SosActivity`. */
     fun begin(drill: Boolean) {
         serviceNeeded.value = true
-        post(SosEvent.Held(SosRef(Ids.random(), clock.now(), drill)))
+        post(SosEvent.Held(SosRef(Ids.random(), clock.now(), drill), clock.elapsed()))
+        holds.update { it + 1 }
+    }
+
+    /** Ends practice from this phone. It does nothing to a real SOS, which only a parent may end. */
+    fun stopPractice() {
+        state.active.value?.takeIf { it.drill }?.let { post(SosEvent.PracticeOver(it.sosId)) }
     }
 
     /** Goes on with a saved SOS. Does nothing if there is none, or if it is already going on. */
@@ -125,6 +136,7 @@ class SosEngine(
             is SosEffect.Stop -> jobs.remove(effect.part)?.cancelAndJoin()
             SosEffect.DisplayOff -> phone.displayOff()
             SosEffect.WatchStrain -> phone.watchStrain { post(SosEvent.Strained(it)) }
+            is SosEffect.LimitPractice -> limitPractice(effect.sosId)
             is SosEffect.Report -> problemFor(effect.part)?.let { problems.set(it, effect.failing) }
             SosEffect.Release -> release()
         }
@@ -132,6 +144,17 @@ class SosEngine(
 
     private fun save(sos: SosRef) {
         if (!state.begin(ActiveSos(sos.sosId, sos.startedAt, sos.drill))) Logs.warn("the SOS is active but could not be saved")
+    }
+
+    /** Looks at the clock as well: a wait stands still while the phone sleeps, and recording might not. */
+    private fun limitPractice(sosId: String) {
+        val began = clock.elapsed()
+        scope.launch {
+            repeat((SosMachine.PRACTICE_MILLIS / PRACTICE_LOOK_MILLIS).toInt()) {
+                if (clock.elapsed() - began < SosMachine.PRACTICE_MILLIS) delay(PRACTICE_LOOK_MILLIS)
+            }
+            post(SosEvent.PracticeOver(sosId))
+        }
     }
 
     private suspend fun start(effect: SosEffect.Start) {
@@ -204,5 +227,6 @@ class SosEngine(
     private companion object {
         const val PATIENCE_MILLIS = 3_000L
         const val HEAD_START_MILLIS = 2_000L
+        const val PRACTICE_LOOK_MILLIS = 1_000L
     }
 }

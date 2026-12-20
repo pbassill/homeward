@@ -36,8 +36,6 @@ data class PairingCode(
 ) {
     fun encode(): String = PREFIX + B64u.encode(HomewardJson.encodeToString(serializer(), this).toByteArray())
 
-    fun isExpired(now: Long): Boolean = now >= expiresAt
-
     override fun toString(): String = "PairingCode(role=$role)"
 
     private fun validate(allowLoopbackHttp: Boolean) {

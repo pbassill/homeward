@@ -3,10 +3,17 @@ package io.github.pbassill.homeward.parent.place
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.annotation.ColorInt
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,7 +23,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -29,6 +39,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.pbassill.homeward.Logs
 import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.core.protocol.Loc
+import io.github.pbassill.homeward.parent.agoText
+import io.github.pbassill.homeward.parent.rememberNow
 import io.github.pbassill.homeward.ui.Notice
 import io.github.pbassill.homeward.ui.NoticeKind
 import io.github.pbassill.homeward.ui.SecondaryButton
@@ -48,8 +60,15 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.Polygon
 import org.maplibre.geojson.Point as MapPoint
 
-/** One phone on the map. */
-data class MapPlace(val id: String, val loc: Loc, @param:ColorInt val colour: Int)
+/** One phone on the map. [name] and the age of the place are shown under it, beside a dot of the same colour. */
+data class MapPlace(val id: String, val name: String, val loc: Loc, @param:ColorInt val colour: Int) {
+    /** An old place must not look like where the child is now. */
+    fun strength(now: Long): Float = if (now - loc.at > OLD_MILLIS) 0.35f else 1f
+
+    private companion object {
+        const val OLD_MILLIS = 15 * 60_000L
+    }
+}
 
 /**
  * The live map. It only ever adds to the text beneath it: if it cannot start, or its pictures cannot be
@@ -81,15 +100,27 @@ private fun OneMap(places: List<MapPlace>, focus: String?, onRetry: () -> Unit) 
             map.close()
         }
     }
-    LaunchedEffect(map, places, focus) { map.show(places, focus) }
+    val now by rememberNow()
+    val faded = places.map { it.strength(now) }
+    LaunchedEffect(map, places, focus, faded) { map.show(places, focus, now) }
     val description = stringResource(R.string.parent_map_description)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AndroidView({ map.view }, Modifier.fillMaxWidth().height(320.dp).semantics { contentDescription = description })
+        places.forEach { Legend(it, now) }
         if (map.tilesFailed) {
             Notice(stringResource(R.string.parent_map_no_tiles), NoticeKind.PROBLEM)
             SecondaryButton(stringResource(R.string.parent_try_again), onRetry)
         }
         if (map.moved) SecondaryButton(stringResource(R.string.parent_map_follow), map::followAgain)
+    }
+}
+
+/** Which dot is whose, and how old it is. The name is written out, because a colour alone is not enough for everybody. */
+@Composable
+private fun Legend(place: MapPlace, now: Long) {
+    Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(14.dp).alpha(place.strength(now)).background(Color(place.colour), CircleShape))
+        Text(stringResource(R.string.parent_map_legend, place.name, agoText(place.loc.at, now)), style = MaterialTheme.typography.bodyLarge)
     }
 }
 
@@ -105,6 +136,7 @@ private class MapHolder(val view: MapView) {
     private var map: MapLibreMap? = null
     private var style: Style? = null
     private var places = emptyList<MapPlace>()
+    private var now = 0L
     private var focus: String? = null
     private var centred: String? = null
     private var level = Lifecycle.Event.ON_DESTROY
@@ -139,9 +171,10 @@ private class MapHolder(val view: MapView) {
         }
     }
 
-    fun show(places: List<MapPlace>, focus: String?) {
+    fun show(places: List<MapPlace>, focus: String?, now: Long) {
         if (focus != this.focus) moved = false
         this.places = places
+        this.now = now
         this.focus = focus
         draw()
     }
@@ -188,6 +221,7 @@ private class MapHolder(val view: MapView) {
                 ),
             )
         }
+        style.getLayerAs<CircleLayer>(spot)?.setProperties(PropertyFactory.circleOpacity(place.strength(now)))
     }
 
     fun follow(event: Lifecycle.Event) = quietly("follow the screen") {

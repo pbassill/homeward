@@ -33,9 +33,15 @@ enum class FilterState {
     @SerialName("blocked") BLOCKED,
 }
 
+/** The SOS that a phone is recording now. */
+@Serializable
+data class SosNow(val sosId: String, val drill: Boolean)
+
 /**
  * What a child phone says about itself. [problems] holds [StatusProblem] codes as text, so that a
  * code from a newer version still reaches the parent.
+ *
+ * @property sos null if it is not recording an SOS.
  */
 @Serializable
 data class PhoneStatus(
@@ -45,6 +51,7 @@ data class PhoneStatus(
     val problems: List<String>,
     val battery: Int,
     val appVersion: String,
+    val sos: SosNow? = null,
 )
 
 /** The plaintext of an envelope (PROTOCOL 6). Nothing here can start a microphone or camera. */

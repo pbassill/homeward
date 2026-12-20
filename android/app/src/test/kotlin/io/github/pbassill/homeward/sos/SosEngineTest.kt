@@ -150,7 +150,34 @@ class SosEngineTest {
     }
 
     @Test
-    fun `holding again does not send a second alert, but the display goes dark again`() = world { world ->
+    fun `every later press is a new alert, with the place and the recording of now`() = world { world ->
+        world.hold()
+        val first = world.sosId
+        world.pass(30_000)
+        world.place(lat = 51.7)
+        world.hold()
+        val second = world.sosId
+        assertNotEquals(first, second)
+        assertEquals(listOf(first, second), world.link.sent<Payload.SosStart>().map { it.sosId })
+        assertEquals(51.7, world.link.sent<Payload.SosStart>().last().loc?.lat)
+        assertEquals("it looks the same", 2, world.phone.locks)
+        assertTrue(world.audio.running && world.video.running && world.service.running && world.phone.awake)
+        askToEnd(world, first, byParent = true)
+        assertEquals("a late end for the earlier one changes nothing", second, world.sosId)
+        assertTrue(world.audio.running && world.video.running)
+    }
+
+    @Test
+    fun `pressing every few seconds still sends a new alert each half minute`() = world { world ->
+        repeat(13) {
+            world.hold()
+            world.pass(5_000)
+        }
+        assertEquals(3, world.link.sent<Payload.SosStart>().size)
+    }
+
+    @Test
+    fun `a press within half a minute is the same alert, but the display goes dark again`() = world { world ->
         world.hold()
         val sosId = world.sosId
         world.pass(5_000)
@@ -178,6 +205,50 @@ class SosEngineTest {
         assertTrue(world.link.sent<Payload.SosStart>().single().drill)
         assertEquals(1, world.phone.locks)
         assertTrue(world.audio.running && world.video.running)
+    }
+
+    @Test
+    fun `practice ends by itself after five minutes, with no word from anybody`() = world { world ->
+        world.link.reachable.value = false
+        world.hold(drill = true)
+        world.pass(SosMachine.PRACTICE_MILLIS - 1_000)
+        assertTrue(world.audio.running && world.video.running)
+        world.pass(2_000)
+        assertNull(world.state.active.value)
+        assertFalse(world.audio.running || world.video.running || world.service.running || world.phone.awake)
+    }
+
+    @Test
+    fun `whoever holds the phone can stop practice, and never a real one`() = world { world ->
+        world.hold(drill = true)
+        world.engine.stopPractice()
+        world.pass(1_000)
+        assertNull(world.state.active.value)
+        assertFalse(world.audio.running || world.phone.awake)
+        world.hold()
+        world.engine.stopPractice()
+        world.pass(SosMachine.PRACTICE_MILLIS * 2)
+        assertNotNull(world.state.active.value)
+        assertTrue(world.audio.running && world.video.running)
+    }
+
+    @Test
+    fun `the limit of a practice that became real does not end the real one`() = world { world ->
+        world.hold(drill = true)
+        world.pass(60_000)
+        world.hold()
+        world.pass(SosMachine.PRACTICE_MILLIS * 2)
+        assertNotNull(world.state.active.value)
+        assertTrue(world.audio.running && world.video.running)
+    }
+
+    @Test
+    fun `practice does not come back after a restart`() = world { world ->
+        world.hold(drill = true)
+        world.restart()
+        world.pass(5_000)
+        assertNull(world.state.active.value)
+        assertFalse(world.audio.running || world.video.running || world.phone.awake)
     }
 
     @Test
@@ -320,11 +391,10 @@ class SosEngineTest {
     fun `the real state file carries it across a restart even when the disk is full`() {
         val dir = File(folder.root, "sos")
         world(SosStateFile(dir, FakeProblems())) { world ->
-            world.hold(drill = true)
+            world.hold()
             val sosId = world.sosId
             world.restart(SosStateFile(dir, FakeProblems()))
             assertEquals(sosId, world.sosId)
-            assertTrue(checkNotNull(world.state.active.value).drill)
             assertTrue(world.audio.running)
             askToEnd(world, sosId, byParent = true)
             assertNull(SosStateFile(dir, FakeProblems()).active.value)

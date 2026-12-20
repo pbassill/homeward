@@ -15,10 +15,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.alert.key
 import io.github.pbassill.homeward.contract.Alert
+import io.github.pbassill.homeward.contract.DISAGREE_MILLIS
 import io.github.pbassill.homeward.contract.LinkState
 import io.github.pbassill.homeward.contract.Navigator
 import io.github.pbassill.homeward.contract.Peer
 import io.github.pbassill.homeward.contract.PeerState
+import io.github.pbassill.homeward.contract.Stopping
 import io.github.pbassill.homeward.core.policy.Policy
 import io.github.pbassill.homeward.ui.Body
 import io.github.pbassill.homeward.ui.Fact
@@ -32,6 +34,7 @@ import io.github.pbassill.homeward.ui.SecondaryButton
 import io.github.pbassill.homeward.ui.SectionTitle
 import io.github.pbassill.homeward.ui.textFor
 import java.time.ZoneId
+import kotlin.math.abs
 
 /** How every child is, and anything that needs a parent. */
 @Composable
@@ -47,6 +50,7 @@ fun HomeScreen(navigator: Navigator) {
 
     Page(stringResource(R.string.parent_home_title)) {
         alerts.filter { it.isActive }.forEach { ActiveAlert(it, children, navigator) }
+        alerts.filter { it.isStillWaitedFor(now) }.forEach { UnstoppedAlert(it, children, navigator) }
         if (link != LinkState.Connected) {
             Notice(stringResource(R.string.parent_not_connected, stringResource(textFor(link))), NoticeKind.PROBLEM)
         }
@@ -66,6 +70,20 @@ private fun ActiveAlert(alert: Alert, children: List<Peer>, navigator: Navigator
     val name = peerName(children.firstOrNull { it.id == alert.child })
     Notice(stringResource(if (alert.drill) R.string.alert_notice_drill else R.string.alert_notice_sos, name), NoticeKind.PROBLEM)
     PrimaryButton(stringResource(R.string.alert_open), { navigator.open(Routes.ALERT, alert.key) })
+}
+
+/** Ended, but the child's phone has not said that it has stopped. After a few days without a word that is no news. */
+private fun Alert.isStillWaitedFor(now: Long): Boolean =
+    stopping == Stopping.STILL_RECORDING || (stopping == Stopping.WAITING && now - checkNotNull(endedAt) < WAITED_FOR_MILLIS)
+
+private const val WAITED_FOR_MILLIS = 3 * 24 * 60 * 60_000L
+
+@Composable
+private fun UnstoppedAlert(alert: Alert, children: List<Peer>, navigator: Navigator) {
+    val name = peerName(children.firstOrNull { it.id == alert.child })
+    val still = alert.stopping == Stopping.STILL_RECORDING
+    Notice(stringResource(if (still) R.string.alert_home_still else R.string.alert_stop_waiting, name), NoticeKind.PROBLEM)
+    SecondaryButton(stringResource(R.string.alert_open), { navigator.open(Routes.ALERT, alert.key) })
 }
 
 @Composable
@@ -98,11 +116,19 @@ private fun ChildCard(child: Peer, state: PeerState?, policy: Policy?, now: Long
                 stringResource(R.string.parent_place),
                 state.location?.let { agoText(it.at, now) } ?: stringResource(R.string.parent_not_known),
             )
-            state.checkInAt?.let { Fact(stringResource(R.string.parent_checkin), Times.at(it, now)) }
+            state.checkInAt?.let { Fact(stringResource(R.string.parent_checkin), checkInText(state.checkInPressedAt ?: it, it, now)) }
             PhoneProblems(state)
         }
     }
 }
+
+@Composable
+private fun checkInText(pressed: Long, received: Long, now: Long): String =
+    if (abs(received - pressed) > DISAGREE_MILLIS) {
+        stringResource(R.string.parent_checkin_late, Times.at(pressed, now), Times.at(received, now))
+    } else {
+        Times.at(pressed, now)
+    }
 
 @Composable
 private fun PhoneProblems(state: PeerState) {

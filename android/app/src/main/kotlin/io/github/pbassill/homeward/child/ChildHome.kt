@@ -13,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -32,6 +33,8 @@ import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.contract.LinkState
 import io.github.pbassill.homeward.contract.Message
 import io.github.pbassill.homeward.contract.Navigator
+import io.github.pbassill.homeward.sos.PracticeRunning
+import io.github.pbassill.homeward.sos.Sos
 import io.github.pbassill.homeward.sos.SosActivity
 import io.github.pbassill.homeward.sos.SosRed
 import io.github.pbassill.homeward.ui.Body
@@ -42,12 +45,15 @@ import io.github.pbassill.homeward.ui.Page
 import io.github.pbassill.homeward.ui.PrimaryButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.temporal.ChronoUnit
 
 /**
- * The child's first screen. Somebody else may be holding the phone, so nothing on it changes during an SOS:
- * it does not look at whether there is one, or at the problems an SOS can have.
+ * The child's first screen. Somebody else may be holding the phone, so nothing on it changes during a real SOS.
+ * Practice is different: nobody may be recorded for practice without knowing it, so it shows, and can be stopped here.
  */
 @Composable
 fun ChildHome(navigator: Navigator) {
@@ -56,8 +62,10 @@ fun ChildHome(navigator: Navigator) {
     val family by graph.family.info.collectAsStateWithLifecycle()
     val messages by graph.messages.messages.collectAsStateWithLifecycle()
     val link by graph.link.state.collectAsStateWithLifecycle()
+    val sos by graph.sosState.active.collectAsStateWithLifecycle()
     val name = family?.self?.name
     Page(if (name == null) stringResource(R.string.child_title) else stringResource(R.string.child_hello, name)) {
+        if (sos?.drill == true) PracticeRunning { Sos.of(context, graph).engine.stopPractice() }
         unseen(messages).forEach { NewMessage(it, family?.peer(it.from)?.name) }
         SosButton { context.startActivity(SosActivity.intent(context)) }
         OkButton()
@@ -80,6 +88,7 @@ private fun NewMessage(message: Message, from: String?) {
     val colors = MaterialTheme.colorScheme
     Card(if (message.urgent) colors.errorContainer else colors.primaryContainer) {
         MessageText(message, from)
+        if (rememberNow().value - message.sentAt > OLD_MESSAGE_MILLIS) Text(stringResource(R.string.child_message_old))
         PrimaryButton(stringResource(R.string.child_got_it), busy = busy, onClick = {
             busy = true
             scope.launch {
@@ -106,6 +115,34 @@ private fun MessageText(message: Message, from: String?) {
         )
     }
     Text(message.text, style = MaterialTheme.typography.titleLarge)
+    Text(sentText(message.sentAt, rememberNow().value), style = MaterialTheme.typography.bodyLarge)
+}
+
+/** "Come home now" from last night must not look as if it was said just now. */
+@Composable
+private fun sentText(sentAt: Long, now: Long): String {
+    val zone = ZoneId.systemDefault()
+    val sent = Instant.ofEpochMilli(sentAt).atZone(zone)
+    val days = ChronoUnit.DAYS.between(sent.toLocalDate(), Instant.ofEpochMilli(now).atZone(zone).toLocalDate())
+    val time = sent.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+    return when (days) {
+        0L -> stringResource(R.string.child_message_today, time)
+        1L -> stringResource(R.string.child_message_yesterday, time)
+        else -> stringResource(R.string.child_message_day, sent.format(DateTimeFormatter.ofPattern("EEEE d MMMM")), time)
+    }
+}
+
+private const val OLD_MESSAGE_MILLIS = 60 * 60_000L
+
+@Composable
+private fun rememberNow(): State<Long> {
+    val clock = LocalGraph.current.clock
+    return produceState(clock.now()) {
+        while (true) {
+            delay(15_000)
+            value = clock.now()
+        }
+    }
 }
 
 @Composable
@@ -148,12 +185,7 @@ private fun InternetCard() {
     val health by graph.guard.health.collectAsStateWithLifecycle()
     val rules = remember(graph) { ChildRules(graph.stores) }
     val policy by rules.policy.collectAsStateWithLifecycle()
-    val now by produceState(graph.clock.now()) {
-        while (true) {
-            delay(15_000)
-            value = graph.clock.now()
-        }
-    }
+    val now by rememberNow()
     val internet = internetNow(health, policy, now)
     Card(MaterialTheme.colorScheme.secondaryContainer) {
         val state = when (internet.on) {

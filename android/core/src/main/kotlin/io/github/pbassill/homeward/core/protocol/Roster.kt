@@ -108,6 +108,29 @@ object Rosters {
         return roster
     }
 
+    /** @property complete whether every step passed. If not, [roster] is the last one that did. */
+    data class Followed(val roster: Roster, val signed: SignedRoster, val complete: Boolean)
+
+    /**
+     * Applies every roster since [held], oldest first (PROTOCOL 5.1). It stops at the first that does not pass and
+     * keeps the one before it, which may be the removal of the parent who signed the bad one.
+     */
+    fun follow(held: Roster, signed: SignedRoster, steps: List<SignedRoster>): Followed {
+        var at = Followed(held, signed, complete = true)
+        for (step in steps) {
+            val next = try {
+                verifyNext(at.roster, step)
+            } catch (_: ProtocolException) {
+                return at.copy(complete = false)
+            }
+            at = Followed(next, step, complete = true)
+        }
+        return at
+    }
+
+    /** The version a roster claims, which nobody has verified. Only for choosing what to ask the relay next. */
+    fun claimedVersion(signed: SignedRoster): Long = signed.parse().version
+
     fun sign(roster: Roster, by: String, signer: Signer): SignedRoster {
         roster.validate()
         val body = B64u.encode(HomewardJson.encodeToString(Roster.serializer(), roster).toByteArray())

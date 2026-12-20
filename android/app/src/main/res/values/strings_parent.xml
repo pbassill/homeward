@@ -40,6 +40,7 @@
     <string name="parent_percent">%1$d%%</string>
     <string name="parent_place">Where they are</string>
     <string name="parent_checkin">Last pressed I\'m OK</string>
+    <string name="parent_checkin_late">%1$s, but it arrived only at %2$s</string>
     <string name="parent_problems">Problems</string>
     <string name="parent_problems_none">None reported</string>
     <string name="parent_problems_title">This phone reports:</string>
@@ -97,6 +98,10 @@
     <string name="parent_problem_storage_low">The phone\'s storage is nearly full.</string>
     <string name="parent_problem_storage_damaged">Some saved data was damaged and has been replaced.</string>
     <string name="parent_problem_keys_unavailable">The phone\'s secure storage is not answering. Restart the phone.</string>
+    <string name="parent_problem_managed_notice_hidden">The notice that Homeward manages this phone has been turned off.</string>
+    <string name="parent_problem_other_browser_installed">Another browser is installed. The website list may not work in it. Remove it, or turn on strict mode.</string>
+    <string name="parent_problem_relay_storage_full">The relay has no more room for video, so an SOS sends only sound. Delete old recordings under Past alerts and recordings.</string>
+    <string name="parent_problem_roster_out_of_date">This phone\'s list of the family\'s phones is out of date, so it may refuse real messages. Take it out of the family on a parent\'s phone, then pair it again.</string>
 
     <!-- Messages -->
     <string name="parent_channel_messages">Messages from the other parent</string>
@@ -106,6 +111,8 @@
     <string name="parent_notice_urgent">Urgent message from %1$s</string>
     <string name="parent_notice_checkin">%1$s is OK</string>
     <string name="parent_notice_checkin_text">Pressed I\'m OK at %1$s</string>
+    <string name="parent_notice_checkin_late">Late: %1$s pressed I\'m OK</string>
+    <string name="parent_notice_checkin_late_text">Pressed at %1$s, arrived at %2$s. This says nothing about now.</string>
     <string name="parent_messages_none">No messages yet.</string>
     <string name="parent_to_everyone">Everyone</string>
     <string name="parent_to_children">The children</string>
@@ -267,6 +274,7 @@
     <string name="parent_map_stopped">The map ended the app the last time it started, so it has been left out. The location in words still works.</string>
     <string name="parent_map_no_tiles">The map pictures could not be loaded. The dot, and the location below, are still right.</string>
     <string name="parent_map_follow">Follow again</string>
+    <string name="parent_map_legend">%1$s, %2$s</string>
     <string name="parent_map_no_place">No location has arrived from this phone yet. If it is on and connected, one should come within a few minutes.</string>
     <string name="parent_map_privacy">While this map is open, the children\'s phones send their location more often. The circle shows how accurate it is. The map service, OpenFreeMap, can tell roughly which area you look at.</string>
     <string name="parent_place_grid_tab">Grid reference</string>
@@ -278,10 +286,13 @@
     <string name="parent_place_metres">%1$d m</string>
     <string name="parent_place_age">Last known</string>
     <string name="parent_place_age_value">%1$s, at %2$s</string>
+    <string name="parent_place_late">It arrived at %1$s. It was delayed, or a phone\'s clock is wrong.</string>
     <string name="parent_words_no_key">To see the three words here, add your own what3words key in Settings. You can open the place on their website without one.</string>
     <string name="parent_words_website">Open the what3words website</string>
     <string name="parent_words_shares">what3words is told this location if you open its website, or look at this tab with a key.</string>
     <string name="parent_words_finding">Finding the words for this place…</string>
+    <string name="parent_words_moving">The phone was there at %1$s, %2$s. It has moved since. Say that time with the words, or use the grid reference.</string>
+    <string name="parent_words_slow">The phone is moving, or what3words is slow. Use the grid reference.</string>
     <string name="parent_words_value" translatable="false">///%1$s</string>
     <string name="parent_words_what">what3words gives every 3 metre square in the world its own three words.</string>
     <string name="parent_words_refused">what3words did not accept your key, or your plan does not include this. Check it in Settings.</string>
@@ -321,6 +332,7 @@
     <string name="parent_siren_test">Test the siren</string>
     <string name="parent_siren_test_text">This plays the siren at full volume for three seconds.</string>
     <string name="parent_siren_failed">The siren could not play. An SOS would only show a notification.</string>
+    <string name="parent_siren_muted">The siren started, but Do Not Disturb mutes alarms on this phone, so you would not hear it. Allow alarms in Do Not Disturb.</string>
     <string name="parent_health_this_phone">Other problems on this phone</string>
     <string name="parent_health_unproven">These checks read this phone\'s settings. Only a drill, started on the child\'s phone, shows that an SOS really reaches you. Practise one now and then, also with this phone locked and set to Do Not Disturb.</string>
     <string name="parent_health_notifications">Notifications</string>
@@ -331,6 +343,8 @@
     <string name="parent_health_full_screen_why">Without this, an SOS does not fill the screen of a locked phone.</string>
     <string name="parent_health_dnd">Do Not Disturb</string>
     <string name="parent_health_dnd_why">An SOS may not get through Do Not Disturb. Give Homeward access, and let its SOS notification override it.</string>
+    <string name="parent_health_dnd_alarms">Alarms in Do Not Disturb</string>
+    <string name="parent_health_dnd_alarms_why">Do Not Disturb would mute the siren. Open its settings and allow alarms. If you use other modes, such as Bedtime, allow alarms in each of them too: Homeward may not be able to see those.</string>
     <string name="parent_health_silence">Not in total silence</string>
     <string name="parent_health_silence_why">This phone is in total silence. Nothing gets through that, not even an SOS.</string>
     <string name="parent_health_battery">Always running</string>
@@ -351,10 +365,12 @@
     <string name="alert_notice_unseen">Open this now to stop the siren.</string>
     <string name="alert_notice_seen">Still going on. Open this to see more.</string>
     <string name="alert_notice_safe">%1$s pressed I\'m OK. The SOS goes on until a parent ends it.</string>
-    <string name="alert_notice_place_time">Position at %1$s</string>
+    <string name="alert_notice_place_time">Phone was there at %1$s, within %2$d m</string>
+    <string name="alert_notice_place_before">BEFORE THE SOS, so the child may have moved:</string>
     <string name="alert_over_sos">SOS from %1$s has ended</string>
     <string name="alert_over_drill">Drill with %1$s has ended</string>
     <string name="alert_over_by">Ended by %1$s</string>
+    <string name="alert_over_itself">The practice ended by itself on the child\'s phone</string>
     <string name="alert_open">Open the SOS</string>
     <string name="alert_close">Close</string>
     <string name="alert_detail_title">SOS</string>
@@ -364,23 +380,32 @@
     <string name="alert_title_drill">Drill with %1$s</string>
     <string name="alert_banner_sos">This is a real SOS</string>
     <string name="alert_banner_drill">DRILL. This is practice</string>
-    <string name="alert_banner_over">This SOS has ended</string>
+    <string name="alert_banner_over">A parent has ended this SOS</string>
+    <string name="alert_banner_over_itself">This practice has ended</string>
     <string name="alert_drill_text">The child started this as a drill. Everything works as in a real SOS, except the button for 999.</string>
     <string name="alert_start_missing">The message that started it has not arrived yet. Treat it as real.</string>
     <string name="alert_received">First heard of at %1$s</string>
+    <string name="alert_from_before">This is from before this phone joined the family, so it made no sound here. Check with the other parent.</string>
     <string name="alert_started">Started %1$s (%2$s)</string>
     <string name="alert_clock">The relay received it at %1$s. One of the clocks is wrong, or it was delayed.</string>
     <string name="alert_safe">The child pressed I\'m OK at %1$s. Somebody else could have pressed it. Check with them before you end the SOS.</string>
+    <string name="alert_safe_late">The child pressed I\'m OK at %1$s, but it arrived only at %2$s. It says nothing about now. Somebody else could have pressed it.</string>
     <string name="alert_ended">Ended at %1$s</string>
     <string name="alert_acknowledge">I have seen this. Stop the siren</string>
     <string name="alert_switch">Show the SOS from %1$s</string>
     <string name="alert_map">Live map</string>
+    <string name="alert_map_last">Last known place on the map</string>
     <string name="alert_no_place">No location yet. It will show here as soon as it arrives.</string>
-    <string name="alert_place_before">This is from before the SOS. No location has come since.</string>
+    <string name="alert_place_before">This is from BEFORE the SOS. No place has come since, and the child may have moved.</string>
+    <string name="alert_place_old">No new place has come for a while. The child may have moved since.</string>
     <string name="alert_call_title">Call for help</string>
     <string name="alert_call_drill">In a real SOS, a button here opens the dialler with 999. It is switched off in a drill. Never call 999 to practise.</string>
     <string name="alert_script_intro">Say this first. Otherwise the operator will think the danger is where you are.</string>
-    <string name="alert_script">“Police, please. My child, %1$s, is in danger and is NOT with me. I am calling from somewhere else. I can see where their phone is, and I will read it to you now.”\n\nThen read out the location above, how accurate it is and how old it is. Say that the phone is still sending its location.</string>
+    <string name="alert_script">“Police, please. My child, %1$s, is in danger and is NOT with me. I am calling from somewhere else. I can see where their phone is now, and I will read it to you.”\n\nThen read out the location above, with its time and how accurate it is. Say that it may change while you talk.</string>
+    <string name="alert_script_old">“Police, please. My child, %1$s, is in danger and is NOT with me. I am calling from somewhere else. I know where their phone was at %2$s. I have no newer place, so they may have moved.”\n\nThen read out the location above, with its time and how accurate it is.</string>
+    <string name="alert_script_before">“Police, please. My child, %1$s, is in danger and is NOT with me. I am calling from somewhere else. I know where their phone was at %2$s. That was before they asked for help, so they may have moved.”\n\nThen read out the location above, with its time and how accurate it is.</string>
+    <string name="alert_script_nowhere">“Police, please. My child, %1$s, is in danger and is NOT with me. I am calling from somewhere else. I do not know where they are. I can give you the number of their phone.”\n\nThen say where they were meant to be, and who last saw them. If a location comes in, read it out with its time.</string>
+    <string name="alert_script_over">This SOS has ended. If your child is in danger now, call 999 and say what you know now. The place above may be old.</string>
     <string name="alert_dial">Open dialler: 999</string>
     <string name="alert_dial_text">Homeward cannot place the call. Press call in the dialler. During the call, the Homeward notification shows the location to read out.</string>
     <string name="alert_dial_failed">The dialler did not open. Open your phone app and dial 999 yourself.</string>
@@ -391,12 +416,18 @@
     <string name="alert_only_parent">Yours is the only parent phone in the family.</string>
     <string name="alert_end">End the SOS</string>
     <string name="alert_end_drill">End the drill</string>
-    <string name="alert_end_text">The phone of %1$s stops recording and stops sending its live location. The siren stops on both parents\' phones. It cannot be undone.</string>
+    <string name="alert_end_text">The phone of %1$s stops recording and stops sending its live location as soon as it receives this. Homeward shows you when that phone has confirmed it. The siren stops on both parents\' phones. It cannot be undone.</string>
     <string name="alert_end_certain">I have spoken to %1$s, or I know they are safe</string>
     <string name="alert_end_certain_drill">The drill with %1$s is finished</string>
     <string name="alert_end_now">End it now</string>
     <string name="alert_end_keep">Keep it going</string>
     <string name="alert_end_failed">The SOS was not ended. Try again.</string>
+    <string name="alert_stop_waiting">Waiting for the phone of %1$s to confirm that it has stopped. Until then it may still be recording.</string>
+    <string name="alert_stop_still">The phone of %1$s is still recording. It last showed that at %2$s. Homeward sends the end again by itself.</string>
+    <string name="alert_stop_confirmed">The phone of %1$s said at %2$s that it has stopped recording.</string>
+    <string name="alert_stop_again">Send the end again</string>
+    <string name="alert_stop_again_sent">Sent again.</string>
+    <string name="alert_home_still">The phone of %1$s is still recording, although the SOS has ended. Homeward keeps telling it to stop.</string>
 
     <!-- Recordings -->
     <string name="alert_recording_title">Recordings</string>

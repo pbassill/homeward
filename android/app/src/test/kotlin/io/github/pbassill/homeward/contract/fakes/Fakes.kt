@@ -8,6 +8,7 @@ import io.github.pbassill.homeward.contract.ApplyResult
 import io.github.pbassill.homeward.contract.Clock
 import io.github.pbassill.homeward.contract.DeviceOwnership
 import io.github.pbassill.homeward.contract.Family
+import io.github.pbassill.homeward.contract.FamilyChange
 import io.github.pbassill.homeward.contract.FamilyInfo
 import io.github.pbassill.homeward.contract.Graph
 import io.github.pbassill.homeward.contract.Guard
@@ -84,6 +85,7 @@ class FakeLink : Link {
     var failure: IllegalStateException? = null
     override val state = MutableStateFlow<LinkState>(LinkState.Connected)
     override val lastHeardAt = MutableStateFlow<Long?>(null)
+    override val clockAhead = MutableStateFlow(0L)
 
     val payloads: List<Payload> get() = sent.map { it.payload }
 
@@ -140,6 +142,10 @@ class FakeFamily(info: FamilyInfo? = null) : Family {
         info.update { family -> family?.copy(others = family.others.filter { it.id != peerId }) }
     }
 
+    override suspend fun acknowledge(changes: List<FamilyChange>) {
+        info.update { it?.copy(changes = it.changes - changes.toSet()) }
+    }
+
     companion object {
         /** Two parents and two children, seen from a phone with [role]. */
         fun of(role: Role): FakeFamily {
@@ -178,8 +184,19 @@ class FakeAlerts : AlertHistory {
         seen += sosId
     }
 
+    val endedAgain = mutableListOf<String>()
+    var sharedEnds = 0
+
     override suspend fun end(sosId: String) {
         alerts.update { all -> all.map { if (it.sosId == sosId) it.copy(endedAt = 1) else it } }
+    }
+
+    override suspend fun endAgain(sosId: String) {
+        endedAgain += sosId
+    }
+
+    override suspend fun shareEnds() {
+        sharedEnds++
     }
 }
 
@@ -274,7 +291,6 @@ class FakeSosState : SosState {
     var saving = true
 
     override fun begin(sos: ActiveSos): Boolean {
-        check(active.value == null) { "an SOS is already active" }
         active.value = sos
         return saving
     }

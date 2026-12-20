@@ -125,6 +125,19 @@ class SharedVectorsTest {
     }
 
     @Test
+    fun `following a chain of rosters ends in the same place`() {
+        val signPubs = vectors.keys.devices.associate { it.id to it.signPub }
+        assertTrue(vectors.roster.chains.isNotEmpty())
+        for (chain in vectors.roster.chains) {
+            val held = Rosters.verifyFirst(chain.held, family, chain.held.by, signPubs.getValue(chain.held.by))
+            val followed = Rosters.follow(held, chain.held, chain.steps)
+            assertEquals(chain.name, chain.valid, followed.complete)
+            assertEquals(chain.name, chain.endsAt, followed.roster.version)
+            if (followed.roster.version > held.version) assertTrue(chain.name, followed.signed in chain.steps)
+        }
+    }
+
+    @Test
     fun `join proof matches`() = with(vectors.join) {
         val secret = bytes(joinSecret)
         assertEquals(message, JoinMac.message(family, joinId, device, signPub))

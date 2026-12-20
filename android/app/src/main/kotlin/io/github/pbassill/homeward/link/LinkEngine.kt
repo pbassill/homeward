@@ -8,6 +8,8 @@ import io.github.pbassill.homeward.contract.ValueStore
 import io.github.pbassill.homeward.core.crypto.Signer
 import io.github.pbassill.homeward.store.FamilyStore
 import io.github.pbassill.homeward.store.Identity
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,8 +22,8 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.ProviderException
 
-/** The relay and this phone's session with it, for one family. */
-class Connection(val api: RelayApi, val sessions: Sessions)
+/** The relay and this phone's sessions with it, for one family. */
+class Connection(val api: RelayApi, val sessions: Sessions, val sosSessions: Sessions = sessions)
 
 /**
  * Holds the stream, feeds the [dispatcher] and empties the outbox. It knows nothing about Android:
@@ -38,16 +40,23 @@ class LinkEngine(
     private val newBackoff: () -> Backoff = { Backoff() },
     /** How far this phone's clock is ahead of the relay's, at each log-in. */
     private val onClockSkew: (millis: Long) -> Unit = {},
+    /** Whether the list of phones is out of date and cannot be mended from here. */
+    onRosterStuck: (Boolean) -> Unit = {},
 ) {
-    private val rosterSync = RosterSync(family)
+    private val rosterSync = RosterSync(family, signer, clock, onRosterStuck)
     private val nudges = Nudges()
     private val restarts = MutableStateFlow(0)
     private val linkState =
         MutableStateFlow(if (family.identity.value == null) LinkState.NotPaired else LinkState.Connecting)
     private val heardAt = MutableStateFlow<Long?>(null)
+    private val ahead = MutableStateFlow(0L)
+
+    /** Counts how often the stream had to be read again from the start. */
+    private val replays = AtomicInteger()
 
     val state = linkState.asStateFlow()
     val lastHeardAt = heardAt.asStateFlow()
+    val clockAhead = ahead.asStateFlow()
 
     @Volatile
     private var heardElapsed = 0L
@@ -110,17 +119,38 @@ class LinkEngine(
         if (!alive) reconnect()
     }
 
-    suspend fun refreshRoster() = with(connection()) { signingAsIo { rosterSync.refresh(api, sessions) } }
+    suspend fun refreshRoster() {
+        syncRoster(connection())
+    }
+
+    /** Returns true if everything has to be read again. The stream that is open is then about to be closed. */
+    private suspend fun syncRoster(connection: Connection): Boolean {
+        val again = signingAsIo { rosterSync.refresh(connection.api, connection.sessions) }
+        if (again) {
+            replays.incrementAndGet()
+            cursor.update { 0 }
+            restarts.update { it + 1 }
+        }
+        return again
+    }
 
     private fun connect(identity: Identity): Connection {
         val api = newApi(identity.relayUrl)
-        return Connection(api, Sessions(api, identity.family, identity.device, signer, clock, onClockSkew))
+        val skew = { millis: Long ->
+            ahead.value = millis
+            onClockSkew(millis)
+        }
+        fun sessions() = Sessions(api, identity.family, identity.device, signer, clock, skew)
+        return Connection(api, sessions(), sessions())
     }
 
-    private fun sender(lane: Lane, connection: Connection) =
-        OutboxSender(outbox, lane, nudges, newBackoff(), { urgent }, ::hasLeft) { envelope ->
-            signingAsIo { connection.sessions.with { connection.api.post(it, envelope) } }
+    private fun sender(lane: Lane, connection: Connection): OutboxSender {
+        // An SOS has a session of its own, so that it never waits while something else is logging in.
+        val sessions = if (lane == Lane.SOS) connection.sosSessions else connection.sessions
+        return OutboxSender(outbox, lane, nudges, newBackoff(), { urgent }, ::hasLeft) { envelope ->
+            signingAsIo { sessions.with { connection.api.post(it, envelope) } }
         }
+    }
 
     private fun hasLeft(deviceId: String): Boolean = family.identity.value?.roster?.let { it.device(deviceId) == null } ?: false
 
@@ -153,6 +183,8 @@ class LinkEngine(
     private suspend fun readStream(connection: Connection): LinkState.Reason = try {
         signingAsIo {
             connection.sessions.with { token ->
+                // Before any SOS can arrive: one from before this phone joined makes no noise.
+                family.settleJoining(ahead.value)
                 connection.api.stream(token, cursor.value.value, onOpen = ::opened) { line ->
                     heard()
                     handle(line, connection)
@@ -181,22 +213,28 @@ class LinkEngine(
 
     private suspend fun handle(line: StreamLine, connection: Connection) {
         when (line.type) {
-            "roster" -> rosterSync.refresh(connection.api, connection.sessions)
+            // What follows will come again, so it is left for then.
+            "roster" -> if (syncRoster(connection)) awaitCancellation()
             "envelope" -> receive(line, connection)
         }
     }
 
     private suspend fun receive(line: StreamLine, connection: Connection) {
         val envelope = line.envelope ?: return
+        val replay = replays.get()
         var verdict = dispatcher.receive(envelope, line.receivedAt)
         if (verdict == Verdict.UNKNOWN_SENDER) {
             // If this fails the stream ends with the cursor unmoved, and the envelope comes again.
-            rosterSync.refresh(connection.api, connection.sessions)
+            val again = syncRoster(connection)
+            // A live message does not come again.
+            if (again && line.cursor > 0) awaitCancellation()
             verdict = dispatcher.receive(envelope, line.receivedAt)
+            if (again) awaitCancellation()
         }
         if (verdict == Verdict.UNKNOWN_SENDER) Logs.warn("rejected an envelope: sender is not in the family")
         // The cursor may go down, after the relay has been restored from a backup. Live items have none.
-        if (line.cursor > 0) cursor.update { line.cursor }
+        // If everything is about to be read again, this line must not move it on.
+        if (line.cursor > 0) cursor.update { if (replays.get() == replay) line.cursor else it }
     }
 
     /** A Keystore that fails for a moment is treated like a network that fails for a moment: try again. */
