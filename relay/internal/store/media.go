@@ -275,7 +275,7 @@ func (f *Family) BeginMedia(m protocol.MediaMeta, size int64) (up *Upload, store
 		return nil, &Segment{old.started, old.hash}, nil
 	}
 	reserve := size + segOverhead
-	if err := f.admitMedia(m.Device, reserve); err != nil {
+	if err := f.admitMedia(m.Device, m.Track, reserve); err != nil {
 		return nil, nil, err
 	}
 	tmp, err := os.CreateTemp(filepath.Join(f.dir, "tmp"), "up-*")

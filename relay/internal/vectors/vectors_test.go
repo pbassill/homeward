@@ -127,6 +127,16 @@ func TestVectors(t *testing.T) {
 			t.Errorf("roster %q: valid should be %v, got %v", c.Name, c.Valid, err)
 		}
 	}
+	for _, c := range f.Roster.Chains {
+		held, err := c.Held.Parse()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _, err := protocol.VerifyChain(held, c.Steps)
+		if (err == nil) != c.Valid || got.Version != c.EndsAt {
+			t.Errorf("chain %q: ended at version %d with %v", c.Name, got.Version, err)
+		}
+	}
 
 	j := f.Join
 	eq("join mac", first(protocol.JoinMAC(dec(j.JoinSecret), f.Keys.Family, j.JoinID, j.Device, j.SignPub)), j.MAC)

@@ -3,6 +3,7 @@
 // Layout, per family:
 //
 //	families/<hex family id>/roster.json   the signed roster, replaced atomically
+//	families/<hex family id>/chain.json    every signed roster up to that one, see chain.go
 //	families/<hex family id>/log           append-only log of envelopes and media records
 //	families/<hex family id>/media/<n>.seg sealed media, named by the relay's own counter
 //	families/<hex family id>/lost/<n>.seg  media files that are damaged or cannot be explained
@@ -319,6 +320,7 @@ type Family struct {
 	mu     sync.Mutex
 	signed protocol.SignedRoster
 	roster *protocol.Roster // replaced, never modified
+	chain  []step           // ascending version, ends with signed
 
 	log         *os.File // nil if it could not be reopened, see openLog
 	closed      bool
@@ -383,6 +385,9 @@ func (s *Store) load(dir string) (*Family, error) {
 		return nil, fmt.Errorf("roster.json: %w", err)
 	}
 	f.id = f.roster.Family
+	if err := f.loadChain(); err != nil {
+		return nil, err
+	}
 
 	for _, d := range []string{"media", "tmp", "lost"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
@@ -682,11 +687,17 @@ func (f *Family) PutRoster(sr protocol.SignedRoster) (changed bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	// The chain first. After a crash in between, loadChain drops the step nobody was told of. The
+	// other way round, a step could be missing for good.
+	chain, err := f.extendChain(r.Version, sr)
+	if err != nil {
+		return false, diskErr(err)
+	}
 	if err := writeRoster(f.dir, sr); err != nil {
 		return false, diskErr(err)
 	}
 	old := f.roster
-	f.signed, f.roster = sr, r
+	f.signed, f.roster, f.chain = sr, r, chain
 	// If this write is lost, loading the family purges them again, except after a change of
 	// key. Receivers refuse those envelopes anyway.
 	if gone := f.purgeable(old); len(gone) > 0 {
@@ -891,23 +902,23 @@ func (f *Family) admit(e *envRec) ([]*envRec, error) {
 // part. So after one phone, whether stolen or just recording a lot, has used all it can, every
 // other child can still record, and so can the phone that replaces it. Removing a phone does
 // not free its space. Parents do that, by deleting its recordings.
-func (f *Family) admitMedia(device string, n int64) error {
-	if f.mediaFits(device, n) {
+//
+// Video is thirty times as large as sound, so it would use up any room first. It therefore has to
+// leave a quarter of a child's part free, where sound and photos still fit: an eighth of all that
+// one of two children can use, or about nine hours of sound under the default cap.
+func (f *Family) admitMedia(device, track string, n int64) error {
+	if f.mediaFits(device, track, n) {
 		return nil
 	}
 	f.expire()
-	if f.mediaFits(device, n) {
+	if f.mediaFits(device, track, n) {
 		return nil
 	}
 	return ErrFull
 }
 
-func (f *Family) mediaFits(device string, n int64) bool {
+func (f *Family) mediaFits(device, track string, n int64) bool {
 	media, _, _ := f.st.opt.budgets()
-	used := f.mediaBy[device] + n
-	if used > media/2 || f.mediaBytes+n > media || f.lowDisk(n) {
-		return false
-	}
 	children := 0
 	for _, d := range f.roster.Devices {
 		if d.Role == protocol.RoleChild {
@@ -915,6 +926,19 @@ func (f *Family) mediaFits(device string, n int64) bool {
 		}
 	}
 	part := media / 2 / int64(max(2, children))
+	if f.lowDisk(n) {
+		return false
+	}
+	if track == protocol.TrackVideo {
+		n += part / 4
+		if !f.diskHas(n) {
+			return false
+		}
+	}
+	used := f.mediaBy[device] + n
+	if used > media/2 || f.mediaBytes+n > media {
+		return false
+	}
 	if used <= part {
 		return true
 	}

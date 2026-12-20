@@ -77,6 +77,54 @@ func TestMediaIsShared(t *testing.T) {
 	}
 }
 
+// TestVideoLeavesRoomForSound: sound is far smaller than video, and may be all that tells a parent
+// what is happening. It must still be stored when video has used up its room.
+func TestVideoLeavesRoomForSound(t *testing.T) {
+	r := newRig(t, 16_000_000)
+	sound := func(p *client.Phone) (n int64) {
+		t.Helper()
+		for sos := protocol.NewID(); ; n++ {
+			if _, err := r.putTrack(p, sos, "audio", n, make([]byte, 5_000)); errors.Is(err, ErrFull) {
+				return n
+			} else if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// Both children record until their video is refused, and neither has sent any sound yet.
+	first, second := r.fillMedia(r.c1, 50_000), r.fillMedia(r.c2, 50_000)
+	if first < 100 || second < 100 {
+		t.Errorf("room for only %d and %d video segments", first, second)
+	}
+	for _, p := range []*client.Phone{r.c1, r.c2} {
+		if _, err := r.putTrack(p, protocol.NewID(), "photo", 0, make([]byte, 5_000)); err != nil {
+			t.Error("a photo was refused after the video:", err)
+		}
+		if n := sound(p); n < 60 {
+			t.Errorf("after the video, room for only %d sound segments", n)
+		}
+	}
+
+	// The same goes for a disk that is smaller than the cap.
+	r = newRig(t, 16_000_000)
+	free := int64(4_000_000)
+	r.opt.Free = func(string) (int64, error) { return free, nil }
+	r.reopen()
+	segments := 0
+	for ; ; segments++ {
+		if _, err := r.putMedia(r.c1, protocol.NewID(), 0, make([]byte, 50_000)); err != nil {
+			break
+		}
+		free -= 54_096
+	}
+	if segments == 0 {
+		t.Error("video was refused although there is room")
+	}
+	if _, err := r.putTrack(r.c1, protocol.NewID(), "audio", 0, make([]byte, 50_000)); err != nil {
+		t.Error("video took the last disk space that sound could have used:", err)
+	}
+}
+
 func TestUploadsInProgressCount(t *testing.T) {
 	r := newRig(t, 16_000_000)
 	for {
@@ -435,11 +483,11 @@ func TestLowDiskKeepsRoomForAlerts(t *testing.T) {
 	free := int64(700 << 20)
 	r.opt.Free = func(string) (int64, error) { return free, nil }
 	r.reopen()
-	if _, err := r.putMedia(r.c1, protocol.NewID(), 0, []byte("x")); err != nil {
+	if _, err := r.putTrack(r.c1, protocol.NewID(), "audio", 0, []byte("x")); err != nil {
 		t.Error("refused although there is room:", err)
 	}
 	free = 600 << 20
-	if _, err := r.putMedia(r.c1, protocol.NewID(), 0, []byte("x")); !errors.Is(err, ErrFull) {
+	if _, err := r.putTrack(r.c1, protocol.NewID(), "audio", 0, []byte("x")); !errors.Is(err, ErrFull) {
 		t.Error("a recording took the space that alerts need:", err)
 	}
 	r.post(r.c1, "parents", "queue", 1)

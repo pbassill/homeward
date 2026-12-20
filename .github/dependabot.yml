@@ -1,0 +1,11 @@
+# The container images are pinned by digest, so something has to propose newer ones.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /relay
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
+    directory: /relay
+    schedule:
+      interval: weekly

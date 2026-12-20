@@ -56,6 +56,7 @@ func (s *Server) getStream(w http.ResponseWriter, r *http.Request, c caller) {
 	w.Header().Set("X-Accel-Buffering", "no") // for operators who use nginx
 	w.WriteHeader(http.StatusOK)
 
+	var wrote time.Time
 	write := func(b []byte) error {
 		if sub.ended() {
 			return errStreamEnded
@@ -66,6 +67,7 @@ func (s *Server) getStream(w http.ResponseWriter, r *http.Request, c caller) {
 		if _, err := w.Write(b); err != nil {
 			return err
 		}
+		wrote = time.Now()
 		return rc.Flush()
 	}
 
@@ -91,17 +93,23 @@ func (s *Server) getStream(w http.ResponseWriter, r *http.Request, c caller) {
 		if more {
 			continue
 		}
-		ping.Reset(s.cfg.PingInterval)
+		// Count from the last line written, not from the last time round. Other phones' envelopes
+		// wake this stream too, and during an SOS they come all the time.
+		quiet := time.Since(wrote)
+		if quiet >= s.cfg.PingInterval {
+			if err := write([]byte(`{"type":"ping"}` + "\n")); err != nil {
+				return
+			}
+			continue
+		}
+		ping.Reset(s.cfg.PingInterval - quiet)
 		select {
 		case <-sub.wake:
+		case <-ping.C:
 		case <-sub.done:
 			return
 		case <-r.Context().Done():
 			return
-		case <-ping.C:
-			if err := write([]byte(`{"type":"ping"}` + "\n")); err != nil {
-				return
-			}
 		}
 	}
 }

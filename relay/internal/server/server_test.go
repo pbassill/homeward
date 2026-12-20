@@ -78,7 +78,7 @@ func newRig(t *testing.T, change func(*rig)) *rig {
 	r.check(r.p1.Login(t.Context()))
 	r.check(r.p1.PublishRoster(t.Context(), r.devices()...))
 	for _, p := range r.phones()[1:] {
-		p.Roster = r.p1.Roster
+		p.Roster, p.Signed = r.p1.Roster, r.p1.Signed
 		r.check(p.Login(t.Context()))
 	}
 	return r

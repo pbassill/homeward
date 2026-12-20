@@ -48,6 +48,7 @@ type Phone struct {
 	Sign   *ecdsa.PrivateKey
 	Token  string
 	Roster *protocol.Roster
+	Signed protocol.SignedRoster // Roster as it was signed
 	seen   map[string]bool
 }
 
@@ -166,7 +167,7 @@ func (p *Phone) CreateFamily(ctx context.Context, setupToken, name string) error
 	if _, err := p.CallAs(ctx, setupToken, "POST", "/v1/families", sr, nil); err != nil {
 		return err
 	}
-	p.Roster = r
+	p.Roster, p.Signed = r, sr
 	return nil
 }
 
@@ -180,25 +181,72 @@ func (p *Phone) PublishRoster(ctx context.Context, devices ...protocol.Device) e
 	if _, err := p.Call(ctx, "PUT", "/v1/roster", sr, nil); err != nil {
 		return err
 	}
-	p.Roster = r
+	p.Roster, p.Signed = r, sr
 	return nil
 }
 
-// FetchRoster gets the roster and applies the chain rule to it.
+// FetchRoster brings the phone and the relay to the same roster, as section 8.2 describes. The
+// relay may be ahead by several steps, or behind after it was restored from a backup.
 func (p *Phone) FetchRoster(ctx context.Context) error {
 	var sr protocol.SignedRoster
 	if _, err := p.Call(ctx, "GET", "/v1/roster", nil, &sr); err != nil {
 		return err
 	}
-	r, err := protocol.VerifyNext(p.Roster, sr)
-	if errors.Is(err, protocol.ErrStaleRoster) {
+	if sr == p.Signed {
 		return nil
 	}
-	if err != nil {
-		return err
+	r, err := protocol.VerifyNext(p.Roster, sr)
+	if err == nil {
+		p.Roster, p.Signed = r, sr
+		return nil
 	}
-	p.Roster = r
+	// Not verified: good enough to choose between asking and telling, and for nothing else.
+	theirs, perr := sr.Parse()
+	switch {
+	case perr != nil:
+		return perr
+	case theirs.Version > p.Roster.Version:
+		return p.followChain(ctx)
+	case theirs.Version < p.Roster.Version && p.Role == protocol.RoleParent:
+		return p.repairRelay(ctx)
+	}
 	return nil
+}
+
+// Rosters fetches a page of the roster chain.
+func (p *Phone) Rosters(ctx context.Context, after int64) ([]protocol.SignedRoster, int64, error) {
+	var out struct {
+		Items []protocol.SignedRoster `json:"items"`
+		Next  int64                   `json:"next"`
+	}
+	_, err := p.Call(ctx, "GET", fmt.Sprintf("/v1/rosters?after=%d", after), nil, &out)
+	return out.Items, out.Next, err
+}
+
+func (p *Phone) followChain(ctx context.Context) error {
+	for {
+		steps, _, err := p.Rosters(ctx, p.Roster.Version)
+		if err != nil || len(steps) == 0 {
+			return err
+		}
+		r, n, err := protocol.VerifyChain(p.Roster, steps)
+		if n > 0 {
+			p.Roster, p.Signed = r, steps[n-1]
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// repairRelay gives an older relay the roster this parent holds. The relay refuses it if it does
+// not know the parent who signed it. It does know this one, or there would be no session.
+func (p *Phone) repairRelay(ctx context.Context) error {
+	_, err := p.Call(ctx, "PUT", "/v1/roster", p.Signed, nil)
+	if StatusOf(err) == http.StatusForbidden {
+		return p.PublishRoster(ctx, p.Roster.Devices...)
+	}
+	return err
 }
 
 // Login opens a session.
@@ -347,7 +395,7 @@ func (p *Phone) FinishJoin(ctx context.Context, code Pairing) error {
 	if err != nil {
 		return err
 	}
-	p.Roster = r
+	p.Roster, p.Signed = r, st.SignedRoster
 	return p.Login(ctx)
 }
 

@@ -77,6 +77,15 @@ func (s *Store) probe() error {
 // envelopes may still need. The cap alone does not protect them: the disk may be smaller than
 // that, or shared with something else.
 func (f *Family) lowDisk(n int64) bool {
+	low := !f.diskHas(n)
+	if low && !f.wasLow {
+		f.st.opt.Log.Error("the disk is nearly full: refusing recordings to keep room for alerts")
+	}
+	f.wasLow = low
+	return low
+}
+
+func (f *Family) diskHas(n int64) bool {
 	free := f.st.opt.Free
 	if free == nil {
 		free = diskFree
@@ -84,12 +93,7 @@ func (f *Family) lowDisk(n int64) bool {
 	got, err := free(f.dir)
 	if err != nil {
 		f.st.opt.Log.Warn("cannot tell how much disk space is free", "err", err)
-		return false
+		return true
 	}
-	low := got-f.uploading-n < f.st.opt.MaxBytes/8*max(1, f.st.count.Load())
-	if low && !f.wasLow {
-		f.st.opt.Log.Error("the disk is nearly full: refusing recordings to keep room for alerts", "free", got)
-	}
-	f.wasLow = low
-	return low
+	return got-f.uploading-n >= f.st.opt.MaxBytes/8*max(1, f.st.count.Load())
 }

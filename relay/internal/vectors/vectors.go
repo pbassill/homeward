@@ -91,6 +91,7 @@ type RosterCase struct {
 	SignedString string                `json:"signedString"`
 	SignPub      string                `json:"signPub"`
 	Next         []RosterNext          `json:"next"`
+	Chains       []RosterChain         `json:"chains"`
 }
 
 // RosterNext is a candidate successor to the held roster.
@@ -98,6 +99,16 @@ type RosterNext struct {
 	Name   string                `json:"name"`
 	Roster protocol.SignedRoster `json:"roster"`
 	Valid  bool                  `json:"valid"`
+}
+
+// RosterChain is a held roster and the steps a relay offers to follow it. The phone takes them in
+// order and stops at the first one it must refuse. It then holds version endsAt.
+type RosterChain struct {
+	Name   string                  `json:"name"`
+	Held   protocol.SignedRoster   `json:"held"`
+	Steps  []protocol.SignedRoster `json:"steps"`
+	Valid  bool                    `json:"valid"` // whether every step passes
+	EndsAt int64                   `json:"endsAt"`
 }
 
 // JoinCase is the join MAC.
@@ -337,6 +348,17 @@ func Build() File {
 			{"duplicate id", roster(4, p1, append([]protocol.Device{all[2]}, all...)...), false},
 			{"another family", otherFamily, false},
 		}}
+	one, three := roster(1, p1, all[0], all[2]), roster(1, p1, all[:3]...)
+	addParent, byNewParent := roster(2, p1, all[:3]...), roster(3, p2, all...)
+	type steps = []protocol.SignedRoster
+	f.Roster.Chains = []RosterChain{
+		{"a parent added on the way signs the last step", one, steps{addParent, byNewParent}, true, 3},
+		{"the step that adds the signer is missing", one, steps{byNewParent}, false, 1},
+		{"signed by a parent removed on the way", three,
+			steps{roster(2, p1, all[0], all[2]), roster(3, p2, all...)}, false, 2},
+		{"a step goes back", one, steps{addParent, byNewParent, roster(2, p1, all...)}, false, 3},
+		{"no steps", one, steps{}, true, 1},
+	}
 
 	secret, joinID := seed("join secret"), id("join")
 	f.Join = JoinCase{JoinSecret: enc(secret), JoinID: joinID, Device: c2.ID, SignPub: c2.SignPub,

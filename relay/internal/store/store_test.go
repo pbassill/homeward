@@ -134,7 +134,11 @@ func (r *rig) logPath() string {
 }
 
 func (r *rig) putMedia(p *client.Phone, sos string, seq int64, data []byte) (bool, error) {
-	m := protocol.MediaMeta{Family: r.p1.Family.ID, Device: p.ID, SosID: sos, Track: "av", Seq: seq, StartedAt: 5}
+	return r.putTrack(p, sos, "av", seq, data)
+}
+
+func (r *rig) putTrack(p *client.Phone, sos, track string, seq int64, data []byte) (bool, error) {
+	m := protocol.MediaMeta{Family: r.p1.Family.ID, Device: p.ID, SosID: sos, Track: track, Seq: seq, StartedAt: 5}
 	hash := sha256.Sum256(data)
 	up, stored, err := r.f.BeginMedia(m, int64(len(data)))
 	if err != nil {
@@ -619,8 +623,8 @@ func TestByteCap(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if seq != 12 { // half of the budget, and each counts 4,096 bytes more
-		t.Errorf("stored %d segments of 50,000, want 12", seq)
+	if seq != 11 { // half of the budget less what is left for sound, and each counts 4,096 bytes more
+		t.Errorf("stored %d segments of 50,000, want 11", seq)
 	}
 
 	// Every phone except one fills whatever it can.
@@ -647,7 +651,7 @@ func TestByteCap(t *testing.T) {
 	}
 
 	for range 2 {
-		if items, _ := r.f.ListMedia(sos, 0, 100); len(items) != 12 {
+		if items, _ := r.f.ListMedia(sos, 0, 100); len(items) != 11 {
 			t.Errorf("%d recordings left", len(items))
 		}
 		if got := r.after(r.c1, 0); got[0].Cursor != policy.Cursor {

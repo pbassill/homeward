@@ -3,6 +3,9 @@
 //
 // It creates a new family on every run, and there is no call to delete a family. Use it
 // against a test relay, not the one your phones use.
+//
+// With -save it leaves an SOS that nobody has read and writes the phones to a file. With -resume
+// it goes on as those phones. Replace the relay in between, to see that it kept its data.
 package main
 
 import (
@@ -23,16 +26,31 @@ import (
 func main() {
 	url := flag.String("url", "http://127.0.0.1:8787", "relay origin")
 	timeout := flag.Duration("timeout", time.Minute, "give up after this long")
+	http1 := flag.Bool("http1", false, "use HTTP/1.1 only, as the app does")
+	save := flag.String("save", "", "at the end, leave an unread SOS and write the phones to this file")
+	resume := flag.String("resume", "", "instead of the usual run, go on as the phones in this file")
 	flag.Parse()
 	token := os.Getenv("HOMEWARD_SETUP_TOKEN")
-	if token == "" {
+	if token == "" && *resume == "" {
 		fmt.Fprintln(os.Stderr, "homeward-sim: set HOMEWARD_SETUP_TOKEN to the relay's setup token")
 		os.Exit(2)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
-	s := &sim{ctx: ctx, url: strings.TrimRight(*url, "/"), token: token, hc: &http.Client{}}
-	if err := s.run(); err != nil {
+	s := &sim{ctx: ctx, url: strings.TrimRight(*url, "/"), token: token, hc: &http.Client{}, http1: *http1}
+	if *http1 {
+		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr.Protocols = new(http.Protocols)
+		tr.Protocols.SetHTTP1(true)
+		s.hc.Transport = tr
+	}
+	err := error(nil)
+	if *resume != "" {
+		err = s.resume(*resume)
+	} else if err = s.run(); err == nil && *save != "" {
+		err = s.save(*save)
+	}
+	if err != nil {
 		fmt.Printf("FAIL  %v\n", err)
 		os.Exit(1)
 	}
@@ -43,6 +61,7 @@ type sim struct {
 	ctx        context.Context
 	url, token string
 	hc         *http.Client
+	http1      bool
 	checks     int
 
 	parent1, parent2, child1, child2 *client.Phone
@@ -62,7 +81,7 @@ func (s *sim) run() error {
 	}{
 		{"health", s.health}, {"create family", s.create}, {"pair phones", s.pairAll}, {"open streams", s.open},
 		{"broadcast", s.broadcast}, {"policy", s.policy}, {"location", s.location}, {"SOS", s.sos},
-		{"forbidden calls", s.forbidden}, {"reconnect", s.reconnect}, {"remove a phone", s.removePhone},
+		{"forbidden calls", s.forbidden}, {"reconnect", s.reconnect}, {"missed roster", s.missedRoster}, {"remove a phone", s.removePhone},
 	} {
 		if err := step.fn(); err != nil {
 			return fmt.Errorf("%s: %w", step.name, err)
@@ -80,7 +99,10 @@ func (s *sim) health() error {
 	if res.StatusCode != 200 {
 		return fmt.Errorf("status %d", res.StatusCode)
 	}
-	s.ok("relay is healthy")
+	if s.http1 && res.ProtoMajor != 1 {
+		return fmt.Errorf("the relay answered with %s", res.Proto)
+	}
+	s.ok("relay is healthy, over %s", res.Proto)
 	return nil
 }
 
@@ -492,6 +514,52 @@ func (s *sim) reconnect() error {
 	}
 	s.ok("a phone that was offline got everything it missed, in order")
 	return nil
+}
+
+// missedRoster changes the roster through a parent that the other phones have not heard of.
+func (s *sim) missedRoster() error {
+	// The other parent is quicker than the new phone, so the newest roster has the wrong signature
+	// for pairing.
+	code, err := s.parent1.StartPairing(s.ctx, protocol.RoleParent)
+	if err != nil {
+		return err
+	}
+	parent3, err := client.Scan(s.ctx, s.hc, code)
+	if err != nil {
+		return err
+	}
+	if err := s.parent1.AcceptJoin(s.ctx, code, "Parent 3"); err != nil {
+		return err
+	}
+	if err := s.parent2.FetchRoster(s.ctx); err != nil {
+		return err
+	}
+	if err := s.parent2.PublishRoster(s.ctx, s.parent2.Roster.Devices...); err != nil {
+		return err
+	}
+	if err := parent3.FinishJoin(s.ctx, code); err != nil {
+		return fmt.Errorf("pairing while the other parent changes the roster: %w", err)
+	}
+	if err := parent3.FetchRoster(s.ctx); err != nil {
+		return err
+	}
+	s.ok("a phone paired while the other parent changed the roster")
+	if err := parent3.PublishRoster(s.ctx, parent3.Roster.Devices...); err != nil {
+		return err
+	}
+	for _, p := range s.phones() {
+		if err := p.FetchRoster(s.ctx); err != nil {
+			return err
+		}
+		if p.Roster.Version != parent3.Roster.Version {
+			return fmt.Errorf("holds roster %d, not %d", p.Roster.Version, parent3.Roster.Version)
+		}
+	}
+	s.ok("phones that missed a new parent caught up step by step")
+	if err := s.parent1.PublishRoster(s.ctx, s.parent1.Roster.Devices[:4]...); err != nil {
+		return err
+	}
+	return s.parent2.FetchRoster(s.ctx)
 }
 
 func (s *sim) removePhone() error {

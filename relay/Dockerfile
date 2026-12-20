@@ -1,5 +1,5 @@
 # Build: docker build -t homeward-relay:local .
-FROM golang:1.26-alpine AS build
+FROM golang:1.26-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS build
 WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd

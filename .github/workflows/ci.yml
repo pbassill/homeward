@@ -70,10 +70,15 @@ jobs:
           done
       - name: Simulated family through Caddy
         run: SSL_CERT_FILE="$RUNNER_TEMP/caddy-root.crt" go run ./cmd/homeward-sim -url https://localhost
-      - name: Still works after a relay restart
+      - name: The same over HTTP/1.1, as the app does, leaving an unread SOS
+        run: SSL_CERT_FILE="$RUNNER_TEMP/caddy-root.crt" go run ./cmd/homeward-sim -url https://localhost -http1 -save "$RUNNER_TEMP/family.json"
+      - name: A new container knows the same family and still has its SOS
         run: |
-          docker compose restart relay
-          SSL_CERT_FILE="$RUNNER_TEMP/caddy-root.crt" go run ./cmd/homeward-sim -url https://localhost
+          before="$(docker compose ps -q relay)"
+          docker compose up -d --force-recreate relay
+          test "$(docker compose ps -q relay)" != "$before"
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors --cacert "$RUNNER_TEMP/caddy-root.crt" https://localhost/healthz
+          SSL_CERT_FILE="$RUNNER_TEMP/caddy-root.crt" go run ./cmd/homeward-sim -url https://localhost -http1 -resume "$RUNNER_TEMP/family.json"
       - name: Container logs
         if: failure()
         run: docker compose logs --no-color
@@ -93,6 +98,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # The app's link and pairing tests start this relay themselves when the variable is set, on a
+      # free port and with a data directory of their own, so that they can also restore an old one.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: relay/go.mod
+          cache: false
+      - name: Build the real relay for the app's tests
+        working-directory: relay
+        run: |
+          go build -o "$RUNNER_TEMP/homeward-relay" ./cmd/homeward-relay
+          echo "HOMEWARD_RELAY_BIN=$RUNNER_TEMP/homeward-relay" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Test, lint and build
         run: ./gradlew --continue :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease

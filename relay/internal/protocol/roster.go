@@ -230,3 +230,18 @@ func VerifyNext(held *Roster, s SignedRoster) (*Roster, error) {
 	}
 	return r, nil
 }
+
+// VerifyChain applies VerifyNext to each step in turn and stops at the first that fails. It returns
+// the last roster that passed, or held if none did, and how many passed. Those are as good as if
+// they had come one by one, so a phone keeps them: one may be the removal of the parent who signed
+// the step that failed.
+func VerifyChain(held *Roster, steps []SignedRoster) (*Roster, int, error) {
+	for i, s := range steps {
+		r, err := VerifyNext(held, s)
+		if err != nil {
+			return held, i, err
+		}
+		held = r
+	}
+	return held, len(steps), nil
+}

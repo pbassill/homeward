@@ -142,6 +142,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/joins/{joinId}/roster", s.perAddress(s.pairing, s.getJoinRoster))
 
 	mux.HandleFunc("GET /v1/roster", s.device("", s.read, s.getRoster))
+	mux.HandleFunc("GET /v1/rosters", s.device("", s.read, s.getRosters))
 	mux.HandleFunc("PUT /v1/roster", s.device(protocol.RoleParent, s.ordinary, s.putRoster))
 	mux.HandleFunc("POST /v1/joins", s.device(protocol.RoleParent, s.ordinary, s.postJoins))
 	mux.HandleFunc("GET /v1/joins/{joinId}", s.device(protocol.RoleParent, s.read, s.getJoin))
@@ -477,6 +478,18 @@ func (s *Server) getRoster(w http.ResponseWriter, _ *http.Request, c caller) {
 	reply(w, http.StatusOK, sr)
 }
 
+// getRosters serves the steps that lead to the current roster, for a phone that does not know
+// the parent who signed it.
+func (s *Server) getRosters(w http.ResponseWriter, r *http.Request, c caller) {
+	after, ok := queryInt(r, "after", 0, protocol.MaxTimestamp)
+	if !ok {
+		fail(w, http.StatusBadRequest, "bad_query")
+		return
+	}
+	items, next := c.fam.Rosters(after)
+	reply(w, http.StatusOK, map[string]any{"items": items, "next": next})
+}
+
 func (s *Server) putRoster(w http.ResponseWriter, r *http.Request, c caller) {
 	var sr protocol.SignedRoster
 	if !readJSON(w, r, maxRosterBody, &sr) {
@@ -567,8 +580,7 @@ func (s *Server) getJoinRoster(w http.ResponseWriter, r *http.Request) {
 	}
 	if j.req != nil {
 		if fam := s.st.Family(j.family); fam != nil {
-			roster, sr := fam.Roster()
-			if d, ok := roster.Device(j.req.Device); ok && d.SignPub == j.req.SignPub {
+			if sr, ok := fam.JoinRoster(j.creator, j.req.Device, j.req.SignPub); ok {
 				reply(w, http.StatusOK, sr)
 				return
 			}

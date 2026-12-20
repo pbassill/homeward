@@ -92,6 +92,17 @@ drops every stored envelope it sent, `queue` ones included, because receivers mu
 4.3, check 1). It also drops what is addressed to a device that left. `live` envelopes are not
 remembered, so a retry may arrive twice.
 
+The rest of the family may still need what a removed parent had sent. After every roster change that adds
+or removes a parent, each parent's phone therefore MUST send again, in its own name and with new envelope ids:
+
+- `policy.copy` for every child whose policy it holds, with the version unchanged;
+- `policy` to each child that last reported a lower `policyVersion` than it holds, also unchanged;
+- `sos.end` to `parents` for every SOS it knows to have ended in the last 30 days.
+
+All three are harmless when they arrive twice. A new phone can still receive an old `sos.start` before the
+`sos.end`. It MUST show an SOS that the relay received before this phone was paired, and say so, but not
+sound the siren for it.
+
 ### 4.2 Who may send what
 
 Enforced by the relay **and again by each receiver** against its own verified roster.
@@ -104,7 +115,8 @@ Enforced by the relay **and again by each receiver** against its own verified ro
 ### 4.3 Receiver checks, in order
 
 1. `from` is in the verified roster, and the signature verifies with that device's key.
-   `family` is ours, `from` is not this phone, and `to` covers it. If `from` is unknown, fetch the roster once and check again.
+   `family` is ours, `from` is not this phone, and `to` covers it. If `from` is unknown, bring the roster
+   up to date (section 5.1) and check again. If that fails for want of a connection, do not move the cursor.
 2. The sender's role permits `to`, `key`, and the decrypted payload type (section 6).
 3. `id` has not been processed before. Keep processed ids for at least 30 days.
 4. Decrypt and parse. If the key is not available yet, because the phone has not been unlocked since it
@@ -138,13 +150,38 @@ relay has no need for them.
 - `nameCt` is the display name under `F`, additional data `homeward-name-v1 \n family \n id`.
 - `version` MUST strictly increase.
 - A roster with version N is valid only if `by` is a **parent** in the roster already held, and the
-  signature verifies with the key held for that device.
+  signature verifies with the key held for that device. Versions may skip. A phone that cannot verify the
+  newest roster in one step follows the chain, section 5.1.
 - **First roster on a new phone**: valid only if signed by the issuer named in the pairing QR code.
 - **First roster on the relay**: `by` must be a parent in that same roster, and the request must
   carry the operator's setup token.
 - A roster MUST contain at least one parent, at most 16 devices, and no duplicate ids or keys.
   `body` is at most 32 KiB decoded, and `nameCt` at most 1 KiB.
 - A device absent from the new roster is removed: the relay ends its sessions at once.
+
+### 5.1 Bringing the roster up to date
+
+The relay keeps every roster it has accepted, not only the newest. A phone that was off while parent A added
+parent B, who then made a change, cannot check the newest roster, but it can check each step on the way.
+A phone does this whenever the stream says `roster`:
+
+1. `GET /roster`. If it is byte for byte the one held, stop. If it is valid after the one held, save it and stop.
+2. Otherwise read its `version`, which nobody has verified, only to choose between 3 and 4. If it is equal, keep
+   the roster held. Two parents can make the same version after a restore, and the next change settles it.
+3. **Higher than the one held:** `GET /rosters?after=<version held>`. Check each item in order against the
+   one before it, by the rule above. Save the last one that passes, also if a later one fails: it may be the
+   removal of the parent who signed that one. If all pass, ask again from the new version until `items` is empty.
+   Then set the envelope cursor to 0 and open the stream again. Envelopes that were refused because their
+   sender was unknown, an `sos.end` perhaps, now come again, and check 3 of section 4.3 drops the rest.
+   If a step fails, or none is left before the newest, the phone keeps what it has and MUST show that its
+   list of phones is out of date. Being paired again cures it.
+4. **Lower, and this is a parent's phone:** the relay was restored from a backup. `PUT /roster` with the signed
+   roster held. If the answer is `403` `roster_issuer`, the relay does not know the parent who signed it. Then
+   sign the same `devices` with this phone's own key, as the version held plus one, and `PUT` that. The relay
+   accepts it, because it would not have let in a parent it does not know. A child's phone does nothing.
+
+Following the chain gives the relay no new power. Each step passes the same rule as before, a parent cannot
+sign anything valid after the step that removed it, and withholding steps is no worse than withholding traffic.
 
 Removing a phone does not rotate `F`. The app MUST tell the parent to re-pair everyone if a phone
 was lost while unlocked. Key rotation is future work.
@@ -160,11 +197,11 @@ The plaintext is `{"t": "<type>", ...}`.
 | `policy` | parent | child device, `latest:policy` | `policy` (section 7) |
 | `policy.copy` | parent | `parents`, `latest:policy.<h>` | `child` (device id), `policy`. Sent with every `policy` so the other parent sees it. `<h>` is the first 16 hex digits of SHA-256(child id text) |
 | `checkin` | child | `parents`, `queue` | `at`. The child pressed "I'm OK" with no SOS active |
-| `watch` | parent | child device, `live` | `until` (at most 10 minutes ahead) |
+| `watch` | parent | child device, `live` | `until` (at most 10 minutes ahead). See below |
 | `location` | child | `parents`, `latest:location` | `loc` |
 | `location.track` | child | `parents`, `live` | `loc` |
 | `status` | child | `parents`, `latest:status` | `status` |
-| `sos.start` | child | `parents`, `queue` | `sosId`, `startedAt`, `loc` or null, `drill` (bool) |
+| `sos.start` | child | `parents`, `queue` | `sosId`, `startedAt`, `loc` or null, `drill` (bool). `loc` is the last known place, so it is from before the SOS if `loc.at` is earlier than `startedAt`. Say so |
 | `sos.location` | child | `parents`, `queue` | `sosId`, `loc` |
 | `sos.safe` | child | `parents`, `queue` | `sosId`. The child says they are OK. **Does not end the SOS** |
 | `sos.seen` | parent | `parents`, `queue` | `sosId`. So the other parent knows someone is on it |
@@ -172,12 +209,32 @@ The plaintext is `{"t": "<type>", ...}`.
 
 `loc`: `{"lat", "lon", "acc" (metres), "alt"?, "speed"?, "bearing"?, "at", "src", "battery" (0-100)}`
 
-`status`: `{"at", "policyVersion", "filter": "on|off|blocked", "problems": ["<code>"], "battery", "appVersion"}`.
+`status`: `{"at", "policyVersion", "filter": "on|off|blocked", "problems": ["<code>"], "battery", "appVersion",
+"sos": {"sosId", "drill"} or null}`. `sos` is the SOS the phone is recording now; null or missing means none.
 Problem codes are listed in `core` (`StatusProblem`), and receivers show unknown codes as written.
 
-**Only a parent can end an SOS.** Someone holding the child's phone must not be able to call it off.
+**Only a parent can end a real SOS.** Someone holding the child's phone must not be able to call it off.
+A **drill** is different: the child's phone ends it by itself after at most 5 minutes, without needing the
+relay, and does not resume it after a restart. Parents see that in `status`.
 
 A child MUST keep retrying `sos.start` until the relay accepts it, reusing the same envelope `id`.
+
+**Every press counts.** A child who holds the SOS button again while an SOS is active starts a new one, with a
+new `sosId`, unless the last press was less than 30 seconds ago. The phone then records only for the new one,
+and an `sos.end` for an older `sosId` changes nothing. A drill never replaces a real SOS. On a parent's phone
+the new `sos.start` is a new alert, whatever became of the earlier one. When a parent ends it, the phone also
+sends `sos.end` for every earlier SOS from that child that has not ended.
+
+**An SOS is over when the child's phone says so.** The child sends `status` at once whenever `sos` changes. A
+parent's phone calls an ended SOS confirmed when the relay has received a `status` after the `sos.end` that does not
+name its `sosId`. Until then it says that the phone has not confirmed. If the relay received a `status` that names the
+`sosId`, or an `sos.location` for it, after the `sos.end`, then the phone is still recording. Every parent's phone
+then says so and sends `sos.end` to the child again, with a new envelope `id`, at most once a minute. The
+first one may have expired, or gone with the phone of the parent who sent it. `status` alone never ends a real SOS.
+
+**`watch` must be fresh**, because a relay could replay old ones to drain a child's battery. The child ignores a
+`watch` whose `ts` is more than 10 minutes from its own clock, or not higher than the last one it accepted
+from that parent. It keeps that `ts` on disk.
 
 ## 7. Policy
 
@@ -211,6 +268,9 @@ A child MUST keep retrying `sos.start` until the relay accepts it, reusing the s
 - Precedence, highest first: `blockUntil` in the future → **off**; `allowUntil` in the future → **on**;
   inside an enabled schedule → **off**; otherwise **on**.
 - A phone applies a policy only if `version` is greater than the one it has.
+- A parent's phone MUST NOT change the policy of a child that has reported a higher `policyVersion` than this
+  phone holds. The real rules have not arrived yet, and it would replace them with old or blank ones. It says so and
+  waits for a `policy.copy`, unless the parent expressly chooses to start again from blank rules.
 - **Homeward's own traffic is never blocked.** Messages, location and SOS work while the internet is off.
 - `categories` names entries in the app's category list. The web allow-list is the union of those
   categories and `allowDomains`, minus `blockDomains`. A domain entry covers its subdomains.
@@ -233,15 +293,23 @@ Everything below needs `Authorization: Bearer <token>` unless marked.
 
 - `POST /families` *(setup token as the bearer)* body: signed roster → `201`. `409` if it exists.
 - `GET /roster` → signed roster. `PUT /roster` *(parent)* → `204`; `409` if the version is stale.
-  Sending the current roster again, byte for byte, is `204`. If the relay holds an older roster than a
-  parent does (it was restored from a backup), the parent SHOULD `PUT` its own again.
+  Sending the current roster again, byte for byte, is `204`, so a parent whose connection broke sends the
+  same bytes again. If that gets `409`, the first try may have worked and the other parent has changed the
+  roster since: it worked if `GET /rosters` lists those bytes. `403` `roster_issuer` if the relay's current
+  roster does not have `by` as a parent. After a restore from a backup, see section 5.1.
+- `GET /rosters?after=<version>` → `{"items":[<signed roster>, ...], "next"}`. Every roster the relay has
+  accepted with a version above `after`, oldest first, up to the newest. Pass `next` as the following `after`. Only
+  an empty `items` means there is nothing more. The relay may drop the oldest ones, after thousands of changes, but
+  never leaves a gap. A relay that was restored, or updated from a version without this call, may have one.
 - `POST /joins` *(parent)* `{"joinId"}` → `201`. Expires in 10 minutes.
 - `POST /joins/{joinId}/request` *(no session)* `{"device","signPub","mac"}` → `202`. Accepted once.
   The same request repeated word for word is `202` again; any other is `409`.
 - `GET /joins/{joinId}` *(parent who created it)* → `{"state":"waiting"}` or
   `{"state":"requested","device","signPub","mac"}`.
-- `GET /joins/{joinId}/roster` *(no session)* → `{"state":"waiting"}`, or the signed roster once the
-  requested device is in it with the requested `signPub`.
+- `GET /joins/{joinId}/roster` *(no session)* → `{"state":"waiting"}`, or a signed roster once the
+  requested device is in the family with the requested `signPub`. It is the newest one that lists the device
+  **and was signed by the parent who created the join**, because the new phone can check no other. The family may
+  have moved on since: the `roster` line that starts the first stream brings the phone up to date.
 
 **Pairing QR code**: `homeward:` followed by `b64u` of UTF-8 JSON:
 
@@ -257,6 +325,12 @@ The issuing parent MUST verify `mac` before adding the phone. The role comes fro
 record of the join, never from the joining phone. The code carries secrets: show it only on screen,
 in person, with screenshots disabled.
 
+**Only the join expires.** `familyKey` and `parentsPriv` in the code never do. Whoever has a picture of it, used or
+not, and gets at the relay's data can read the family's messages, and with a parent's code its locations and
+recordings too, past and future. The app MUST say so where it shows the code. The cure is to start a new family.
+`expiresAt` is by the parent's clock. A joining phone must not refuse a code by its own clock alone: it tries, and
+the relay answers `404` if the join is over.
+
 ### 8.3 Envelopes
 
 - `POST /envelopes` body: envelope → `202 {"cursor": 42, "receivedAt"}`.
@@ -267,7 +341,8 @@ in person, with screenshots disabled.
   Pass `next` as the following `after`. Only an empty `items` means there is nothing more.
 - `GET /stream?after=<cursor>` → `application/x-ndjson`, held open. One JSON object per line:
   `{"type":"envelope","cursor","receivedAt","envelope"}`, `{"type":"roster"}` (fetch the roster again),
-  `{"type":"join","joinId"}`, `{"type":"ping"}` at least every 50 seconds.
+  `{"type":"join","joinId"}`, `{"type":"ping"}` whenever the phone has been sent nothing else for 45 seconds.
+  So a phone that hears nothing for 50 seconds, and some time for a slow network, has lost its connection.
   Stored items after `cursor` come in order, then new ones. `live` envelopes have `cursor` 0 and may arrive
   between stored ones.
   A newer stream from the same device closes the older one.
@@ -302,6 +377,8 @@ Signed string: that, then `\n nonce(b64u) \n b64u(SHA-256(ciphertext))`.
   from there when the app is restarted. A `409` means it did not. It MUST NOT treat that segment as
   stored, MUST seal later ones under a higher `seq`, and seals this one again if it still has the recording.
   A newer upload of the same segment ends an older one still in progress.
+  There is no limit on how long an upload takes while data keeps arriving, and the phone must not set one
+  either: an upload that is cut off starts again from its first byte.
 - `GET /media?after=<index>` *(parent)* →
   `{"items":[{"index","sosId","device","segments","bytes","receivedAt"}], "next"}`
   Everything stored, one item per SOS and phone, paged like envelopes. `index` and `receivedAt` are those of
@@ -336,5 +413,9 @@ segment until the relay has accepted it, and tries again after a network failure
 
 No phone can use more than half of the space for media, and each child in the roster keeps a part that no
 other phone can use. The recordings of a removed phone still count until a parent deletes them.
+`av` segments are refused earlier than `audio` and `photo`, so that sound goes on when video has used up its
+room. A `507` for one track therefore says nothing about the others. After one for `av`, the phone goes on with
+sound, tries video again only every few minutes, and reports a problem in `status`, so that the parents know why
+the video stopped and can delete old recordings.
 To make room for queue envelopes, the relay may drop old envelopes that can only be broadcasts (from a
 parent, `queue`, to `all` or `children`). It never drops media before its retention ends.

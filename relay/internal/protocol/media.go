@@ -18,8 +18,11 @@ const (
 	mediaMagic    = "HWM1"
 )
 
+// TrackVideo is the only track whose segments are large.
+const TrackVideo = "av"
+
 // ValidTrack reports whether s names a media track.
-func ValidTrack(s string) bool { return s == "av" || s == "audio" || s == "photo" }
+func ValidTrack(s string) bool { return s == TrackVideo || s == "audio" || s == "photo" }
 
 // MediaMeta identifies one segment. Every field is bound into its additional data.
 type MediaMeta struct {
