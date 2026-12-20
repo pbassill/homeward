@@ -63,6 +63,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -79,12 +80,11 @@ import java.time.Duration
  * Whole phones, each with the real app, talking through a relay: what one phone does is checked on another.
  * Robolectric stands in for Android, so this shows that the parts fit together, not what a real phone does.
  *
- * The relay is [FakeRelay]. To run the same tests against the real one, start `relay/cmd/homeward-relay` on this
- * computer, and set HOMEWARD_TEST_RELAY to its `http://127.0.0.1` address and HOMEWARD_SETUP_TOKEN to its token.
+ * The relay here is [FakeRelay]. [RealRelayTest] runs all of this against the real one.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
-class FamilyTest {
+open class FamilyTest {
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -93,13 +93,14 @@ class FamilyTest {
     private val users = app.getSystemService(UserManager::class.java)
     private val places = shadowOf(app.getSystemService(LocationManager::class.java))
     private val admin = ComponentName(app, AdminReceiver::class.java)
-    private val realRelay: String? = System.getenv("HOMEWARD_TEST_RELAY")
+    /** Null runs against [FakeRelay]. */
+    protected open val realRelay: RealRelay? = null
     private val relay = FakeRelay().apply { now = System::currentTimeMillis }
     private lateinit var vpn: ServiceController<HomewardVpnService>
 
-    private lateinit var parent1: Phone
-    private lateinit var parent2: Phone
-    private lateinit var child: Phone
+    protected lateinit var parent1: Phone
+    protected lateinit var parent2: Phone
+    protected lateinit var child: Phone
     private val parents get() = listOf(parent1, parent2)
     private val phones get() = parents + child
     private var keys: ContentKeys? = null
@@ -107,7 +108,7 @@ class FamilyTest {
 
     @Before
     fun setUp() {
-        relay.start()
+        if (realRelay == null) relay.start()
         shadowOf(policy).setDeviceOwner(admin)
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         places.setProviderEnabled(LocationManager.GPS_PROVIDER, true)
@@ -344,6 +345,7 @@ class FamilyTest {
 
     @Test
     fun `a child who presses again before hearing that a parent ended it is heard again`() = inFamily {
+        assumeTrue("the relay has to keep quiet when told to", realRelay == null)
         val first = raise()
         child.die()
         assertTrue(parent1.parts.alerts.end(checkNotNull(parent1.alert)))
@@ -364,6 +366,7 @@ class FamilyTest {
 
     @Test
     fun `an end that was lost is sent again until the child's phone has stopped`() = inFamily {
+        assumeTrue("the relay has to lose a message when told to", realRelay == null)
         val sosId = raise()
         until("a place has come") {
             childIsAt(51.5)
@@ -406,7 +409,7 @@ class FamilyTest {
         until("it has gone") { parent1.graph.family.info.value?.parents?.size == 1 }
         parent2.die()
 
-        parent2 = Phone(app, folder.newFolder()).also { it.start() }
+        parent2 = newPhone()
         add(parent2, Role.PARENT, "Parent 2")
         until("the new phone has the rules in force") { parent2.parts.policies.current(child.id).version == 1L }
         assertEquals(listOf("example.org"), parent2.parts.policies.current(child.id).allowDomains)
@@ -442,10 +445,11 @@ class FamilyTest {
 
     // What the tests share
 
+    protected fun newPhone() = Phone(app, folder.newFolder()).also { it.start() }
+
     /** Two parents and a child, through the real pairing. */
-    private fun inFamily(test: suspend CoroutineScope.() -> Unit) = runBlocking {
-        val token = if (realRelay == null) relay.setupToken else System.getenv("HOMEWARD_SETUP_TOKEN").orEmpty()
-        parent1.graph.pairing.createFamily(realRelay ?: relay.url, token, "Parent 1")
+    protected fun inFamily(test: suspend CoroutineScope.() -> Unit) = runBlocking {
+        parent1.graph.pairing.createFamily(realRelay?.url ?: relay.url, realRelay?.setupToken ?: relay.setupToken, "Parent 1")
         add(parent2, Role.PARENT, "Parent 2")
         add(child, Role.CHILD, "Child 1")
         until("everybody knows the same family") { phones.all { it.graph.family.info.value?.everyone?.size == 3 } }
@@ -453,8 +457,8 @@ class FamilyTest {
         test()
     }
 
-    private suspend fun add(phone: Phone, role: Role, name: String) = coroutineScope {
-        parent1.graph.pairing.addPhone(role, name).collect { state ->
+    protected suspend fun add(phone: Phone, role: Role, name: String, by: Phone = parent1) = coroutineScope {
+        by.graph.pairing.addPhone(role, name).collect { state ->
             when (state) {
                 is AddPhoneState.ShowCode -> {
                     if (role == Role.PARENT) keys = keysIn(state.qrText)
@@ -482,10 +486,10 @@ class FamilyTest {
         },
     )
 
-    private val childSos get() = child.graph.sosState.active.value
+    protected val childSos get() = child.graph.sosState.active.value
 
     /** From the child's hold of the button until both parents' phones sound. Returns the SOS's id. */
-    private suspend fun raise(drill: Boolean = false): String {
+    protected suspend fun raise(drill: Boolean = false): String {
         Sos.of(child.context, child.graph).engine.begin(drill)
         until("both sirens sound") { parents.all { it.siren.sounding && it.alert != null } }
         val sosId = checkNotNull(childSos).sosId
@@ -496,10 +500,13 @@ class FamilyTest {
         return sosId
     }
 
-    private suspend fun recorded(by: Phone, sosId: String, track: MediaTrack): List<MediaItem> =
-        by.graph.mediaDownload.list(sosId).filter { it.track == track }
+    protected suspend fun recorded(by: Phone, sosId: String, track: MediaTrack): List<MediaItem> {
+        // The real relay tells a phone that asks fifty times a second to wait.
+        if (realRelay != null) delay(250)
+        return by.graph.mediaDownload.list(sosId).filter { it.track == track }
+    }
 
-    private suspend fun untilRecorded(by: Phone, sosId: String, track: MediaTrack, atLeast: Int = 1): List<MediaItem> {
+    protected suspend fun untilRecorded(by: Phone, sosId: String, track: MediaTrack, atLeast: Int = 1): List<MediaItem> {
         var found = emptyList<MediaItem>()
         until("$atLeast of $track can be had") {
             found = recorded(by, sosId, track)
@@ -516,9 +523,9 @@ class FamilyTest {
     }
 
     /** As if this much time had gone by, on the clock that only runs forward. */
-    private fun jump(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+    protected fun jump(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
 
-    private suspend fun until(what: String, millis: Long = 40_000, condition: suspend () -> Boolean) {
+    protected suspend fun until(what: String, millis: Long = 40_000, condition: suspend () -> Boolean) {
         try {
             withTimeout(millis) {
                 while (!condition()) {

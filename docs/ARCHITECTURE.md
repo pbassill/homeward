@@ -52,19 +52,32 @@ A child role cannot be completed without it.
    `AMBIENT_DISPLAY`. `INSTALL_APPS` is on except during a parent-opened install window.
    **Never** `SHARE_LOCATION`, `OUTGOING_CALLS`, `SMS`, or `setCameraDisabled`.
 5. `DISALLOW_DEBUGGING_FEATURES` is a separate, final "Lock down" step, because it turns USB
-   debugging off. Offer it only once the recovery code is saved.
+   debugging off. Offer it only once the recovery code is saved. The code undoes it, and then also allows
+   installs for a fixed 30 minutes, so that a computer can update the app.
+6. `setDeviceOwnerLockScreenInfo` says on the lock screen that the phone is managed. A notification channel
+   that somebody has switched off is reported as `MANAGED_NOTICE_HIDDEN`.
 
-Everything that fails becomes a `StatusProblem` the parents see. Nothing fails silently.
+Everything that fails becomes a `StatusProblem` the parents see. Nothing fails silently. Two warnings go away
+when somebody on the phone says so: no recovery code, and an unchecked browser. A child could do that, so the
+parents' phones show a notification when it happens.
+
+The rules stay in force if the phone loses its family, and the first screen then offers the release. Once released,
+the phone sends its place only during an SOS.
 
 **Internet schedule and DNS filter** (`HomewardVpnService`, type `systemExempted`)
 
-- Always-on VPN in our own app, with `addDisallowedApplication(own package)` in both modes.
+- Always-on VPN in our own app. In both modes two apps are left out with `addDisallowedApplication`: our own, and
+  `app.grapheneos.networklocation`, which finds the phone by the Wi-Fi around it. Without the second an SOS
+  indoors would have no place while the internet is off. It asks one server and shows no pages. If it is not
+  installed under that name, it is left out of the list, and only GPS is left (**unproven**).
+  Satellite prediction data is fetched by the system itself, which is **not** let round the block: it is good for
+  days, and is fetched whenever the internet is on.
 - **FILTER** (internet on): route only the virtual DNS address, and both address families allowed.
   `lockdown = false`. Other traffic falls through to the normal network. DNS goes to a family
   resolver over HTTPS from our own UID.
 - **BLOCK** (internet off): routes `0.0.0.0/0` and `::/0`, drop everything, refuse DNS at once, then
-  `setAlwaysOnVpnPackage(admin, own, lockdown = true, emptySet())`. Lockdown is kept by the system, so
-  the block **survives a crash or reboot of our app**.
+  `setAlwaysOnVpnPackage(admin, own, lockdown = true, ...)`, naming only network location as an exception.
+  Lockdown is kept by the system, so the block **survives a crash or reboot of our app**.
 - Order: entering BLOCK, establish the tunnel and then lock down. Leaving, lift lockdown and then
   establish FILTER. Never `allowBypass()`.
 - **Do not combine a DNS-only tunnel with `lockdown = true`.** It cuts off every app.
@@ -81,10 +94,13 @@ Everything that fails becomes a `StatusProblem` the parents see. Nothing fails s
   `URLBlocklist` and `URLAllowlist` refresh live; incognito needs a browser restart.
 - The allow-list is capped at 1,000 entries. `core` refuses more and reports it.
 - **Unproven**: GrapheneOS does not document that Vanadium honours these policies. Set-up therefore
-  makes a parent open `chrome://policy` and a blocked site, and confirm. Until then the status is
-  `WEB_FILTER_UNCONFIRMED` on both parent phones.
+  makes a parent open `chrome://policy` and a blocked site, and confirm. Until then, and again after every
+  update of Vanadium, the status is `WEB_FILTER_UNCONFIRMED` on both parent phones.
+- Any other installed app that opens every website is a browser nobody has checked. It is given the same
+  lists, suspended with `setPackagesSuspended`, and reported as `OTHER_BROWSER_INSTALLED`.
 - `strictDns`, off by default, applies the allow-list to DNS for the whole phone. It is the fallback if
-  Vanadium ever stops honouring the policy. It also breaks pages that load content from other hosts.
+  Vanadium ever stops honouring the policy. It also breaks pages that load content from other hosts. The hosts
+  that GrapheneOS uses for location, satellite data and time are always looked up while the internet is on.
 - Apps that embed web pages get the same two lists under the `com.android.browser:` prefix.
 - **Never build a browser into this app.** Our own UID is exempt from the VPN, so it would bypass both
   the schedule and the filter.
@@ -113,24 +129,35 @@ Order in `SosService` (types `camera|microphone|location`):
 7. Video: CameraX `VideoCapture` only, no preview, HD falling back to SD, back camera, 10-second
    segments. Never `android.hardware.Camera` or `VideoSource.CAMERA`: they play a recording sound.
 8. Encrypt each segment to the parents before it is kept, upload it, delete it once accepted. Plain
-   media is never left on disk after a segment closes. If storage runs low, drop the oldest video
-   first, then audio, and never the alert or location.
+   media is never left on disk after a segment closes. If storage runs low, the oldest video goes first. Old
+   sound goes only for newer sound, never for video, and nothing is deleted unless that makes enough room. The
+   alert and the location are never dropped. If the relay has no room for video, sound goes on alone and
+   video is tried again every five minutes.
 
 If the relay has not accepted `sos.start` within 20 seconds and parents have set numbers, send a text
 message with the location to each. Say in the parent UI that a text is not encrypted.
 
 Camera lost: retry with back-off while audio continues. Heat or low battery: drop video, then audio.
-Process killed: `START_STICKY` and the saved state resume it.
+Process killed: `START_STICKY` and the saved state resume it. Recording then waits up to five seconds for the
+foreground service to get its types, because Android refuses the camera and the microphone before that.
 
 The child's screen looks normal during an SOS. It always has an "I'm OK" check-in button; during an SOS
-this sends `sos.safe`. Only a parent ends an SOS. A **drill** does everything the same, marked as a drill
-on the parents' phones, so the family can practise.
+this sends `sos.safe`. Only a parent ends a real SOS. **Holding the button again** more than 30 seconds after the
+last time starts a new SOS in place of the old one, so that parents who have answered are called again (PROTOCOL 6).
+
+A **drill** uses the same parts, marked as a drill on the parents' phones, so the family can practise. It differs in
+three ways: the child's phone shows that practice is running and can stop it, it ends by itself after ten minutes, and
+it does not go on after a restart. A real SOS always replaces it.
+
+`lockNow()` plays the screen locking sound if that is on. An app cannot switch it off without changing the
+ringer volume, which might stay changed after a crash and hide a parent's call. So it is a setting to make by hand.
 
 ## 5. Location (`location/`, child)
 
 `LocationManager` only. Idle: balanced accuracy, every 10-15 minutes or 100 m. While a parent is
 watching: high accuracy every 5-10 seconds, on a lease of 2 minutes that the parent's open map renews.
-Every fix carries accuracy, age and battery.
+Every fix carries accuracy, age and battery. Requests to watch that are old, or no newer than the last from that
+parent, are ignored, so a saved copy of one cannot make a phone show where it is.
 
 ## 6. Link (`link/`, both)
 
@@ -153,7 +180,10 @@ Every fix carries accuracy, age and battery.
   including 507. Delete the phone's copy only on 200 or 201 for media, or 202 for envelopes. Never treat
   an unexpected status as "done".
 - Adopt the cursor of each stored envelope even if it is lower than the last; never the 0 of a `live` one.
-- A parent whose roster is newer than the relay's sends it again.
+- A phone follows the chain of signed rosters (`GET /v1/rosters`), and checks each against the one before. A parent
+  whose roster is newer than the relay's, or whose last change got no answer, sends it again.
+- When a parent joins or leaves, each parent's phone sends the rules, and the ends of the last 30 days' SOSes, again in
+  its own name (PROTOCOL 4.1).
 - Parents need a "Stored recordings" screen (`GET /media`, `DELETE /media/{sosId}`, `DELETE /media?device=`). Show
   the list before deleting by phone: it also removes that phone's genuine recordings.
 - A newly paired phone receives broadcasts up to 7 days old: show them, but do not sound an alert.
@@ -169,17 +199,26 @@ Every fix carries accuracy, age and battery.
 So a child phone can raise an SOS after a reboot before anyone enters the PIN (**unproven**). It cannot
 read broadcasts until the first unlock. Backups are disabled.
 
+A parent's phone cannot read an SOS before its first unlock either. It knows who sent each sealed envelope, so for
+anything that a child's phone puts in the queue it sounds the siren and asks, over the lock screen, to be unlocked.
+That may be an "I'm OK" or a receipt: a false alarm is the better mistake. A child's phone shows only a quiet notice,
+and none during an SOS.
+
 ## 8. Parent phone (`parent/`, `alert/`)
 
 - **Home**: each child's state, last heard from, battery, internet on or off and until when, problems.
 - **Messages**: to everyone or just the children, quick phrases, and delivered / seen per phone.
 - **Internet**: weekly schedules; "Off until..."; "On until..."; per child or both; website categories,
-  extra sites, install window. Edits by two parents: the higher version wins and the loser is told.
+  extra sites, install window. Edits by two parents: the higher version wins and the loser is told, on the home
+  screen and by a notification. Rules that a child's phone has and this phone has not seen cannot be edited, unless
+  the parent chooses to go on without them.
+- **Family**: showing a pairing code, removing a phone and leaving ask for the phone's PIN. Every phone that joins or
+  leaves is shown on each parent's phone until somebody has seen it. A child's phone says so when a parent is added.
 - **Map**: MapLibre with OpenFreeMap tiles. Accuracy circle and age of fix always shown. If tiles fail, the
   text location still shows. The tile server learns roughly which area is viewed; the README says so.
 - **SOS alert**: alarm-stream siren, full-screen over the lock screen, through Do Not Disturb when
   permitted, until acknowledged. Shows the live map, location, recordings as they arrive, and whether the other
-  parent has seen it.
+  parent has seen it. Android silences the recording during a phone call, so then the picture goes on by itself.
 - **999**: `ACTION_DIAL tel:999`. Android does not let an ordinary app place an emergency call, so the parent
   presses call once more. The button says "Open dialler: 999". Beside it, a short script, because the
   operator will otherwise assume the caller's own location: the child is **not with the caller**, and where the child is.

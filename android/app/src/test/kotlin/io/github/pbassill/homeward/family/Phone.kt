@@ -53,7 +53,7 @@ class Phone(app: Application, private val dir: File) {
     val context: Context = PhoneContext(app, dir) { graph }
     val siren = QuietSiren()
     val hardware = SosStandIn()
-    private val vault = SoftwareVault()
+    val vault = SoftwareVault()
 
     @Volatile
     lateinit var graph: AppGraph

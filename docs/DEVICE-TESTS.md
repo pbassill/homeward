@@ -39,7 +39,8 @@ site that is not on it.
 | 1.6 | Try to uninstall Homeward, and to force stop it in Settings, Apps. | Both refuse. |
 | 1.7 | Hold the power button and try to restart in safe mode. | Not offered, or the phone starts normally. |
 | 1.8 | Restart the phone, unlock it, wait two minutes, then repeat 1.1 and 1.2. | The same as before. |
-| 1.9 | Look at the lock screen and at Settings. | Somewhere the phone says it is managed. Homeward is not hidden. |
+| 1.9 | Look at the lock screen and at Settings. | The lock screen says that Homeward manages the phone. Homeward is not hidden. |
+| 1.10 | Open Settings, Apps, Homeward, Notifications, and switch off the notification that says Homeward is running, if it can be. Open **For parents** and press **Check again**. | For parents, and the parents' phones, say that the notice is hidden. Switch it on again. |
 
 ## 2. Internet on: the filter
 
@@ -71,7 +72,8 @@ Do 3.1 to 3.4 on Wi-Fi, then on mobile data only. **(repeat)**
 | 3.7 | With USB debugging still on, turn the internet off, then run `adb shell am crash io.github.pbassill.homeward`. Try an allowed site at once, and again after a minute. | Blocked both times. The Homeward notification comes back. |
 | 3.8 | With the internet **on**, run the same command and try an allowed site for two minutes. | The internet works or returns within two minutes, and **For parents** then shows "On", not "On, and not filtered". Write down how long the gap was. |
 | 3.9 | Turn the internet on again from a parent's phone before the time is up. | It comes back within a minute. |
-| 3.10 | With a schedule set, travel to another time zone, or wait for the clocks to change. | Bedtime still follows the time zone chosen on the parent's phone. |
+| 3.10 | With a schedule set, travel to another time zone, or wait for the clocks to change. | Bedtime still follows the time zone chosen on the parent's phone. The parent's phone gives the time in both zones. |
+| 3.11 | Turn the internet off. Run `adb shell settings get secure always_on_vpn_lockdown_whitelist`. | It prints `app.grapheneos.networklocation` and nothing else. If it prints nothing, GrapheneOS names that part differently: report it, and look at 10.6 with care. |
 
 Known limit: with the internet **on**, between a restart and the first unlock, and for a moment after a
 crash, DNS is not filtered. The website list in the browser does not depend on this.
@@ -94,6 +96,9 @@ after set-up, and **after every Vanadium update**. **(repeat)**
 | 4.9 | Open an app that shows web pages inside itself. Follow a link to a site that is not on your list. | Blocked in many apps, but not in all. Apps can ignore this setting. Write down which do. |
 | 4.10 | Add a site to a blocked list inside an allowed one, such as a forum on an allowed site. | The forum is blocked and the rest works. |
 | 4.11 | Turn on **strict DNS** on a parent's phone. Open an allowed site, then an app that needs the internet. | Only names on your list work, in every app. Many apps stop working. Turn it off again unless you need it. |
+
+| 4.12 | With an install window open, install another browser. Press **Check again** in For parents. Try to open it. | It is greyed out, or a message says that it is switched off. Both parents' phones name the problem. Uninstall it. |
+| 4.13 | After Vanadium has updated, look at **For parents**. | It asks for the browser check again, and so do the parents' phones. |
 
 If 4.1 or 4.2 fails, do not confirm the browser check in Homeward. Turn on strict DNS instead.
 
@@ -139,19 +144,20 @@ setting that phone up again.
 | 7.2 | Under **Take Homeward off**, type a wrong code three times. | Each time you must wait longer: 5, 10, then 20 seconds. |
 | 7.3 | Type one more wrong code, then restart the phone at once and type the **right** code. | It still makes you wait. |
 | 7.4 | Choose **Lock down**. Connect the computer and run `adb devices`. Look for Developer options. | The computer does not see the phone. Developer options cannot be switched on. |
-| 7.5 | Under **Lock down**, type the recovery code to allow USB debugging again. | Developer options can be switched on. Do the Lock down step again. |
+| 7.5 | Under **Lock down**, type the recovery code to allow USB debugging again, with no install window open. Install the same Homeward again with `adb install -r`. Wait half an hour and try once more. | Developer options can be switched on. The first install works, and the second is refused. Do the Lock down step again. |
 | 7.6 | Turn the internet off from a parent's phone. Then take the SIM out, turn Wi-Fi off, and take Homeward off with the code. | It works with no connection, and says that all restrictions have been lifted. |
 | 7.7 | Turn Wi-Fi on. Open `https://example.com` in Vanadium. | It loads. |
 | 7.8 | Open Settings, Network and internet, VPN. | Homeward is not always-on and "Block connections without VPN" is off. If either is still on, switch it off, and report it. |
-| 7.9 | Go through 1.2 to 1.6 again. | Nothing refuses any more. |
-| 7.10 | Choose **Leave the family**, then uninstall Homeward. Restart the phone. | It uninstalls. The internet, calls and texts still work. |
-| 7.11 | Set the phone up again from the beginning, as in the set-up guide. | It works as it did the first time. |
+| 7.9 | Go through 1.2 to 1.6 again. | Nothing refuses any more. The line on the lock screen has gone. |
+| 7.10 | Before you leave the family, look at the child's place on a parent's phone, walk for twenty minutes, and look again. Then start a drill. | The place stays where it was. The drill still sends where the phone is. |
+| 7.11 | Choose **Leave the family**, then uninstall Homeward. Restart the phone. | It uninstalls. The internet, calls and texts still work. |
+| 7.12 | Set the phone up again from the beginning, as in the set-up guide. | It works as it did the first time. |
 
 ### If the recovery code is lost
 
 | # | Do this | You should see |
 | - | - | - |
-| 7.12 | Only on a phone with nothing on it that you need. Turn it off. Hold power and volume down, choose Recovery mode, then Wipe data. | **This erases the phone.** Write down whether it works. It is expected to, because the restriction covers only the button in Settings. If it does not, the paper with the code is the only way out, so keep two copies. |
+| 7.13 | Only on a phone with nothing on it that you need. Turn it off. Hold power and volume down, choose Recovery mode, then Wipe data. | **This erases the phone.** Write down whether it works. It is expected to, because the restriction covers only the button in Settings. If it does not, the paper with the code is the only way out, so keep two copies. |
 
 ## 8. Settings by hand
 
@@ -163,20 +169,26 @@ setting that phone up again.
 
 ## 9. The SOS on the child's phone
 
-Use a drill each time, and end it from a parent's phone. A drill starts only from the practice button in
-Homeward. The notification and the Quick Settings tile start a **real** SOS. **(repeat)**
+Use a drill, unless the test says otherwise. A drill starts only from the practice button in Homeward, ends by itself
+after ten minutes, and ends when the phone restarts. The notification and the Quick Settings tile start a **real**
+SOS: for those tests tell the other parent first, and end it from a parent's phone. **(repeat)**
 
 | # | Do this | You should see |
 | - | - | - |
-| 9.1 | Start a drill. Turn the display off, put the phone in a pocket and walk for ten minutes. | Sound and video keep arriving on the parents' phones, with no gap longer than about a minute. Play the last ones. |
+| 9.1 | Start a drill. Turn the display off, put the phone in a pocket and walk for nine minutes. | Sound and video keep arriving on the parents' phones, with no gap longer than about a minute. Play the last ones. |
 | 9.2 | Lock the phone. Open the SOS page from the notification, then from the Quick Settings tile. Go back **without holding the button**. | The page opens each time without the PIN. Nothing is sent. |
 | 9.3 | During a drill, receive a call on the child's phone and talk for a minute. | The call works. The recording may be silent during it, and goes on afterwards. |
 | 9.4 | During a drill, open the camera app on the child's phone. | Video may stop. Sound and location go on, and video returns after the camera app is closed. |
-| 9.5 | During a drill, restart the child's phone and do **not** enter the PIN. | The drill goes on by itself. Write down which of location, sound and video came back, and how long each took. |
-| 9.6 | While the phone from 9.5 is still locked, end the drill from a parent's phone. Then enter the PIN. | It goes on until the PIN is entered, and ends then. The child's phone shows that something is waiting. |
+| 9.5 | Start a **real** SOS. Restart the child's phone and do **not** enter the PIN. | The SOS goes on by itself. Write down which of location, sound and video came back, and how long each took. The phone may refuse the camera or the microphone until it is unlocked. |
+| 9.6 | While the phone from 9.5 is still locked, end the SOS from a parent's phone. Then enter the PIN. | It goes on until the PIN is entered, and ends then. Nothing on the child's lock screen says that a message is waiting. |
 | 9.7 | Turn off Wi-Fi and mobile data, start a drill, wait five minutes, and turn them on again. | The alert arrives at once, then everything that was recorded meanwhile. |
 | 9.8 | With numbers set for SOS texts, and Wi-Fi and mobile data off, start a drill. | After about 20 seconds a text arrives that says it is a drill. Look at the map link in it. |
-| 9.9 | Run a drill for 30 minutes on battery. | Write down the battery used, and whether the phone grew hot. |
+| 9.9 | Run a **real** SOS for 30 minutes on battery. | Write down the battery used, and whether the phone grew hot. |
+| 9.10 | Make every setting in **Settings to make by hand**. In a quiet room start a **real** SOS with the ringer on, and listen as the display goes dark. | No sound at all. If the phone clicks as it locks, the screen locking sound is still on. |
+| 9.11 | Start a drill and leave it alone. | The child's phone says that practice is running, with a button to stop it. It ends by itself after ten minutes, and the parents' phones say that it has stopped. Do it again with the button. |
+| 9.12 | Start a **real** SOS. Answer it on both parents' phones. Then hold the button on the child's phone again. | Both parents' phones sound again, as for a new SOS. |
+| 9.13 | Fill the child's phone until less than 1 GB is free, then start a drill. | The alert, the place and the sound arrive. Video may stop. The parents' phones name the problem. |
+| 9.14 | Turn the internet off from a parent's phone. Indoors, away from windows, restart the child's phone, unlock it, and start a drill. | A place arrives within about a minute, though its circle may be large. If none arrives, look at 3.11. Compare with the internet on. |
 
 ## 10. Location and staying connected
 
@@ -187,17 +199,23 @@ Homeward. The notification and the Quick Settings tile start a **real** SOS. **(
 | 10.3 | Leave all phones unused and off the charger overnight. Send a message in the morning before touching any of them. | It arrives within a minute on each. |
 | 10.4 | Restart the relay. | Every phone reconnects within about five minutes without being touched. |
 | 10.5 | Turn Battery Saver on on the child's phone. | The parent's phone names it as a problem within a few minutes, and the problem goes away when it is off. |
+| 10.6 | In **Settings to make by hand**, check that **Network location** is on. With the internet **off**, look at the child's place from indoors. | The place is kept up to date, with its age. |
 
 ## 11. The alert on parents' phones
 
 | # | Do this | You should see |
 | - | - | - |
 | 11.1 | Lock a parent's phone, set it to silent, turn Do Not Disturb on, and start a drill on the child's phone. | It sounds aloud and the alert covers the lock screen. If not, look at the health check in Homeward, then do this again. |
-| 11.2 | Restart a parent's phone and do not enter the PIN. Start a drill. | Write down what it shows. It cannot read who or where until the PIN is entered. |
+| 11.2 | Restart a parent's phone and do not enter the PIN. Start a drill. | It sounds the siren, and the lock screen says to unlock the phone because it could be an SOS. It cannot say who or where. Press Unlock and enter the PIN: the alert opens, and the siren goes on until you answer it. **This one matters: if the phone stays silent, report it.** |
+| 11.2a | Do 11.2 again, and press "I'm OK" on the child's phone instead. | The same siren. It stops when you unlock the phone, because then Homeward can see that it is not an SOS. |
 | 11.3 | Look for the 999 button in the alert. | A drill says that there is none. The button itself is **not tested**: do not try it, because one wrong press would ring 999. |
 | 11.4 | Look at the map and the recordings. Compare the place with where the child is. | The place is right. Sound and video play. |
 | 11.5 | Answer on one parent's phone, then end the drill on the other. | Answering silences one phone only, and the other shows who answered. Ending silences both. |
-| 11.6 | Remove a test phone from the family during a drill. | Homeward warns you first. The removed phone gets nothing more, and the parents' phones can still close the alert. |
+| 11.6 | Remove a test phone from the family during a drill. | Homeward warns you first, and asks for your PIN. The removed phone gets nothing more, and the parents' phones can still close the alert. |
+| 11.7 | In the Do Not Disturb settings, do **not** let alarms through. Turn Do Not Disturb on. Look at the health check, then start a drill. | The health check names it, and its siren test says that the siren is muted. Write down whether the drill is heard. Let alarms through again and do 11.1. |
+| 11.8 | During a drill play the recording, and ring the other parent while it plays. Talk for a minute. | The picture goes on without sound, and a line says that sound is off during your call. Afterwards the sound comes back at the newest part. |
+| 11.9 | Press **Add a phone**, **Remove** and **Leave the family**, and cancel the question for the PIN each time. | Nothing is shown or changed. A fingerprint is not accepted. |
+| 11.10 | Add a phone to the family from one parent's phone. | The other parent's phone, and for a new parent each child's phone, say who was added, by whom and when, until somebody presses "I have seen this". |
 
 ## What no test here can prove
 

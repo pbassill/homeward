@@ -105,6 +105,12 @@ graph.link.accepting = false
 `TestFamily` makes four paired phones with real keys, and `FakeRelay` is a small relay on a real socket. Robolectric runs
 with `@Config(sdk = [36])`. It has no Android Keystore, so use `SoftwareVault`.
 
+`FamilyTest` runs whole phones, each with the real app, and lets them talk. `RealRelayTest` does all of that again, and more,
+against the relay itself. It starts and stops the program by itself, and is skipped unless it knows where to find it:
+
+    (cd ../relay && go build -o /tmp/homeward-relay ./cmd/homeward-relay)
+    HOMEWARD_RELAY_BIN=/tmp/homeward-relay ./gradlew :app:testDebugUnitTest --tests '*RealRelayTest'
+
 No test here touches a phone. What only a phone can show is marked "unproven" in the architecture document.
 
 ## How the link works
@@ -113,8 +119,8 @@ No test here touches a phone. What only a phone can show is marked "unproven" in
 2. `LinkService` keeps the process alive and shows the notification. `Watchdog` is an alarm that every line from the
    relay puts off. If it goes off, it starts the service again and reconnects.
 3. `Outbox` has two lanes with a connection each. The SOS lane sends the alert first, then the newest place.
-4. `Dispatcher` applies PROTOCOL 4.3. Anything that cannot be read before the first unlock is saved sealed, and a
-   parent's phone shows a notification asking to be unlocked, because it might be an SOS.
+4. `Dispatcher` applies PROTOCOL 4.3. Anything that cannot be read before the first unlock is saved sealed. If it came
+   from a child it might be an SOS, so a parent's phone sounds the siren and asks to be unlocked.
 5. `MediaUploader` keeps segments sealed on disk until the relay confirms them. If the relay already holds another
    recording under a number, the segment is sealed again under that number plus 1,000,000.
 
@@ -122,6 +128,11 @@ No test here touches a phone. What only a phone can show is marked "unproven" in
 
 - `PublicSuffixes` is a short hand-made list, not the full Public Suffix List.
 - Nobody has reviewed the website categories yet: every entry says `"reviewed": false`, and the app must say so.
-- A roster can only be checked against the one before it. A phone that was off while one parent added a second, who then
-  made a further change, refuses the result and has to be paired again.
-- Removing a phone does not change the family key. If a phone is lost while unlocked, pair every phone again.
+- A phone follows the chain of rosters that the relay keeps. If the relay has lost part of it, as after a restore from an
+  old backup, a phone that was off the whole time may have to be paired again. It then says so.
+- Removing a phone does not change the family key, and a pairing code holds it. If a phone is lost while unlocked, or a
+  code may have been photographed, start a new family and pair every phone again.
+- A parent's phone that has restarted and is still locked cannot tell an SOS from an "I'm OK" or from a receipt for a
+  message. It sounds the siren for all of them.
+- What other browsers do with the website list is unknown, so they are suspended. An app that is not a browser but can
+  show web pages is not.
