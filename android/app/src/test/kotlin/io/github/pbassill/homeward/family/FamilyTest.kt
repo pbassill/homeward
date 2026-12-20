@@ -321,13 +321,17 @@ open class FamilyTest {
         Sos.of(child.context, child.graph).engine.begin(drill = false)
         until("it sounds all the same") { parent2.siren.sounding }
         assertNull("it does not know why", parent2.alert)
+        val waiting = parent2.sealed().size
+        child.graph.link.send(Payload.SosSafe(checkNotNull(childSos).sosId), Address.PARENTS)
+        until("more than the SOS waits") { parent2.sealed().size > waiting }
 
         shadowOf(users).setUserUnlocked(true)
         parent2.graph.onStart(StartReason.BOOT)
         until("it knows now") { parent2.alert?.sosId == childSos?.sosId }
         assertTrue(parent2.siren.sounding)
         parent2.parts.alerts.acknowledge(checkNotNull(parent2.alert))
-        assertFalse(parent2.siren.sounding)
+        // It first reads the rest of what waited, because that might be another SOS.
+        until("it is quiet") { !parent2.siren.sounding }
     }
 
     @Test
