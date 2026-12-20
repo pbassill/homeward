@@ -21,8 +21,8 @@
     <string name="link_not_accepted">The relay does not accept this phone. It may have been removed from the family</string>
 
     <string name="channel_waiting">Messages waiting for you to unlock</string>
-    <string name="waiting_title">Unlock this phone now</string>
-    <string name="waiting_text">Homeward has received something it cannot read until you unlock the phone. It could be an SOS.</string>
+    <string name="waiting_title">Homeward has something for you</string>
+    <string name="waiting_text">Unlock the phone to read it.</string>
 
     <!-- Child phone -->
     <string name="managed_banner">This phone is managed by Homeward</string>

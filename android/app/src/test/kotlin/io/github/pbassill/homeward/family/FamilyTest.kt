@@ -292,14 +292,40 @@ class FamilyTest {
         until("it is connected before the unlock") { child.graph.link.state.value == LinkState.Connected }
 
         assertTrue(parent1.parts.alerts.end(checkNotNull(parent1.alert)))
-        val notices = shadowOf(app.getSystemService(NotificationManager::class.java))
-        until("the end has arrived, sealed") { notices.getNotification(Notices.WAITING_FOR_UNLOCK) != null }
+        until("the end has arrived, sealed") { child.sealed().isNotEmpty() }
         assertEquals("so it cannot act on it yet", sosId, childSos?.sosId)
+        letTimePass()
+        val notices = shadowOf(app.getSystemService(NotificationManager::class.java))
+        assertNull("nothing on the screen tells whoever took the phone", notices.getNotification(Notices.WAITING_FOR_UNLOCK))
 
         shadowOf(users).setUserUnlocked(true)
         child.graph.onStart(StartReason.BOOT)
         until("it ends at the unlock") { childSos == null && child.hardware.inUse == 0 }
         assertEquals("Child 1", child.graph.family.info.value?.self?.name)
+    }
+
+    @Test
+    fun `a parent's phone that has restarted and is still locked sounds the siren for an SOS it cannot read`() = inFamily {
+        parent2.die()
+        shadowOf(users).setUserUnlocked(false)
+        parent2.start()
+        parent2.graph.onStart(StartReason.BOOT_LOCKED)
+        until("it is connected before the unlock") { parent2.graph.link.state.value == LinkState.Connected }
+        assertTrue(parent1.graph.link.awaitAccepted(parent1.graph.messages.send("Milk?", urgent = false, to = Address.ALL).id, 10_000))
+        until("a message waits") { parent2.sealed().isNotEmpty() }
+        letTimePass()
+        assertFalse("only a child's phone can send an SOS", parent2.siren.sounding)
+
+        Sos.of(child.context, child.graph).engine.begin(drill = false)
+        until("it sounds all the same") { parent2.siren.sounding }
+        assertNull("it does not know why", parent2.alert)
+
+        shadowOf(users).setUserUnlocked(true)
+        parent2.graph.onStart(StartReason.BOOT)
+        until("it knows now") { parent2.alert?.sosId == childSos?.sosId }
+        assertTrue(parent2.siren.sounding)
+        parent2.parts.alerts.acknowledge(checkNotNull(parent2.alert))
+        assertFalse(parent2.siren.sounding)
     }
 
     @Test

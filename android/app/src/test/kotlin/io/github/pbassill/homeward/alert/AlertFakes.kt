@@ -67,6 +67,17 @@ class FakeOutput : AlertOutput {
         screens++
     }
 
+    var sealed: Boolean? = null
+
+    override fun showSealed(insistent: Boolean) {
+        check()
+        sealed = insistent
+    }
+
+    override fun hideSealed() {
+        sealed = null
+    }
+
     override fun stayAwake() {
         check()
         awake++

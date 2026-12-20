@@ -74,6 +74,49 @@ class AlertCentreTest {
     }
 
     @Test
+    fun `something from a child that cannot be read before the unlock sounds the siren until it can`() = runTest {
+        val graph = graph()
+        graph.centre()
+        graph.alerts.maybeWaiting.value = true
+        pass(clock, 10_000)
+        assertTrue(siren.sounding)
+        assertEquals("with a notice that need not ring too", false, output.sealed)
+        output.mayBeMuted = true
+        pass(clock, 10_000)
+        assertEquals(true, output.sealed)
+
+        // It was an SOS: there is no gap in which nothing sounds.
+        graph.save(alert())
+        graph.alerts.maybeWaiting.value = false
+        pass(clock, 10_000)
+        assertTrue(siren.sounding)
+        assertEquals(1, siren.starts)
+        assertEquals(null, output.sealed)
+    }
+
+    @Test
+    fun `a notice that fails does not keep the siren quiet before the unlock`() = runTest {
+        val graph = graph()
+        output.fault = IllegalStateException("no notices")
+        graph.centre()
+        graph.alerts.maybeWaiting.value = true
+        pass(clock, 10_000)
+        assertTrue(siren.sounding)
+        graph.alerts.maybeWaiting.value = false
+        pass(clock, 10_000)
+        assertFalse(siren.sounding)
+    }
+
+    @Test
+    fun `a child's phone never sounds the siren`() = runTest {
+        val graph = graph(Role.CHILD)
+        graph.centre()
+        graph.alerts.maybeWaiting.value = true
+        pass(clock, 10_000)
+        assertFalse(siren.sounding)
+    }
+
+    @Test
     fun `a drill sounds the same siren`() = runTest {
         val graph = graph()
         graph.centre()

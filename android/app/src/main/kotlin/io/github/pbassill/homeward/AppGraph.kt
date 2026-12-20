@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.os.UserManager
 import io.github.pbassill.homeward.child.ChildFeature
+import io.github.pbassill.homeward.contract.FamilyInfo
 import io.github.pbassill.homeward.contract.Feature
 import io.github.pbassill.homeward.contract.Graph
 import io.github.pbassill.homeward.contract.PayloadHandler
@@ -16,6 +17,8 @@ import io.github.pbassill.homeward.contract.Shared
 import io.github.pbassill.homeward.contract.StartReason
 import io.github.pbassill.homeward.contract.StoreArea
 import io.github.pbassill.homeward.core.protocol.PayloadType
+import io.github.pbassill.homeward.core.protocol.Retain
+import io.github.pbassill.homeward.core.protocol.Role
 import io.github.pbassill.homeward.core.protocol.StatusProblem
 import io.github.pbassill.homeward.guard.GuardFeature
 import io.github.pbassill.homeward.guard.SystemOwnership
@@ -50,6 +53,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -121,6 +125,9 @@ class AppGraph(private val app: Context, private val vault: KeyVault) : Graph {
     private val awake = Awake(app)
     private var unlocked = false
 
+    /** False from a restart until the messages that came before the first unlock have been read. */
+    private val canRead = MutableStateFlow(userUnlocked())
+
     fun notificationActions(): List<Notification.Action> =
         features.flatMap { feature -> safely { feature.notificationActions(app, this) }.orEmpty() }
 
@@ -173,10 +180,19 @@ class AppGraph(private val app: Context, private val vault: KeyVault) : Graph {
         scope.launch { outbox.pending.collect { if (it.isNotEmpty()) awake.hold(HANDLING_MILLIS) } }
         scope.launch {
             val notice = WaitingNotice(app)
-            combine(held.count, familyStore.info) { waiting, _ -> if (userUnlocked()) 0 else waiting }
-                .distinctUntilChanged().collect(notice::show)
+            combine(held.count, familyStore.info, canRead, sosState.active) { _, info, canRead, sos ->
+                val waiting = if (canRead) emptyList() else held.all()
+                val maybeSos = info?.self?.role == Role.PARENT && waiting.any { it.mayBeSos(info) }
+                alerts.maybeWaiting.value = maybeSos
+                // The siren has a notice of its own. On a child's phone in an SOS, nothing may draw attention to it.
+                waiting.isNotEmpty() && !maybeSos && sos == null
+            }.distinctUntilChanged().collect(notice::show)
         }
     }
+
+    /** It cannot be opened yet, but everything a child sends in an SOS is kept in the queue, and little else is. */
+    private fun HeldEnvelopes.Entry.mayBeSos(info: FamilyInfo) =
+        envelope.retain == Retain.QUEUE && info.children.any { it.id == envelope.from }
 
     private fun waitForUnlock() {
         if (userUnlocked()) return onUnlocked()
@@ -194,8 +210,14 @@ class AppGraph(private val app: Context, private val vault: KeyVault) : Graph {
         }
         problems.set(StatusProblem.KEYS_UNAVAILABLE, false)
         features.forEach { safely { it.onUnlocked(app, this) } }
-        WaitingNotice(app).show(0)
-        retryHeld()
+        scope.launch {
+            try {
+                dispatcher.retryHeld()
+            } finally {
+                // Only now, so that the siren does not stop between "perhaps" and "yes".
+                canRead.value = true
+            }
+        }
     }
 
     private fun retryHeld() {

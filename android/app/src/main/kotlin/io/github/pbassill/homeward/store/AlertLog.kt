@@ -16,6 +16,7 @@ import io.github.pbassill.homeward.core.protocol.Payload
 import io.github.pbassill.homeward.core.protocol.PayloadType
 import io.github.pbassill.homeward.core.protocol.PhoneStatus
 import io.github.pbassill.homeward.core.protocol.Role
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.builtins.ListSerializer
 
 /** Saves every SOS a parent phone hears about. Messages may arrive in any order. */
@@ -27,6 +28,7 @@ class AlertLog(
 ) : AlertHistory {
     private val store = stores.open("history-alerts", StoreArea.PRIVATE, ListSerializer(Alert.serializer()), emptyList())
     override val alerts get() = store.value
+    override val maybeWaiting = MutableStateFlow(false)
 
     val handlers: Map<PayloadType, PayloadHandler> =
         (PayloadType.entries.filter { it.isSos } + PayloadType.STATUS).associateWith { PayloadHandler(::onSos) }

@@ -59,6 +59,25 @@ class AlertPhoneTest {
     }
 
     @Test
+    fun `before the unlock it says only what is known, on the channel and the screen for an SOS`() {
+        notices.showSealed(insistent = true)
+        val notice = shown()
+        assertEquals(AlertNotices.CHANNEL, notice.channelId)
+        assertTrue(notice.flags and Notification.FLAG_INSISTENT != 0)
+        assertEquals(UnlockActivity::class.java.name, shadowOf(notice.fullScreenIntent).savedIntent.component?.className)
+        notices.hideSealed()
+        assertEquals(0, manager.activeNotifications.size)
+
+        val all = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.PackageInfoFlags.of(
+                (PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DIRECT_BOOT_AWARE or PackageManager.MATCH_DIRECT_BOOT_UNAWARE).toLong(),
+            ),
+        ).activities!!
+        assertTrue("Android must be able to open it", all.single { it.name == UnlockActivity::class.java.name }.directBootAware)
+    }
+
+    @Test
     fun `the notification rings by itself when the siren cannot`() {
         notices.show(alert, acknowledged = false, insistent = true)
         assertTrue(shown().flags and Notification.FLAG_INSISTENT != 0)

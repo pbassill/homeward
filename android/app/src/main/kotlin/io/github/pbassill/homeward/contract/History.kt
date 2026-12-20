@@ -135,6 +135,9 @@ fun FamilyInfo?.joinedAfter(alert: Alert): Boolean = this?.joinedAt?.let { alert
 interface AlertHistory {
     val alerts: StateFlow<List<Alert>>
 
+    /** Something has come from a child that may be an SOS, and it cannot be read until this phone is unlocked. */
+    val maybeWaiting: StateFlow<Boolean>
+
     /** Tells the other parent that someone is on it. */
     suspend fun markSeen(sosId: String)
 

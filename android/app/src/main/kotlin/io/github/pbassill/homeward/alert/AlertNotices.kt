@@ -93,6 +93,39 @@ class AlertNotices(private val app: Context, private val family: Family, private
         shown[alert.key] = content
     }
 
+    private var sealedShown: Boolean? = null
+
+    override fun showSealed(insistent: Boolean) {
+        if (sealedShown == insistent && isShowing(SEALED)) return
+        val text = app.getString(R.string.alert_sealed_text)
+        val open = PendingIntent.getActivity(
+            app, SEALED.hashCode(), UnlockActivity.intent(app), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notice = Notification.Builder(app, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notice)
+            .setContentTitle(app.getString(R.string.alert_sealed_title))
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(open)
+            .setFullScreenIntent(open, true)
+            .setOngoing(true)
+            // Do Not Disturb may come on while the siren runs, and then this notice has to begin to sound.
+            .setOnlyAlertOnce(!insistent)
+            .setColor(SOS_COLOUR)
+            .build()
+        if (insistent) notice.flags = notice.flags or Notification.FLAG_INSISTENT
+        manager.notify(SEALED, ONGOING, notice)
+        sealedShown = insistent
+    }
+
+    override fun hideSealed() {
+        if (sealedShown == null) return
+        manager.cancel(SEALED, ONGOING)
+        sealedShown = null
+    }
+
     private fun builder(title: String, text: String, alert: Alert, acknowledged: Boolean): Notification.Builder {
         val builder = Notification.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_notice)
@@ -186,6 +219,7 @@ class AlertNotices(private val app: Context, private val family: Family, private
         const val CHANNEL_OVER = "alert-over"
         val ONGOING = Notices.PARENT.first
         val OVER = ONGOING + 1
+        private const val SEALED = "sealed"
         private const val SEEN_GROUP = "alert-seen"
         private const val SOS_COLOUR = 0xFFB3261E.toInt()
         private const val DRILL_COLOUR = 0xFF1F4E79.toInt()

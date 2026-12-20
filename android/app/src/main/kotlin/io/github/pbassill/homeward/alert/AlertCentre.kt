@@ -40,6 +40,11 @@ interface AlertOutput {
 
     fun isShowing(key: String): Boolean
 
+    /** There may be an SOS, but this phone must be unlocked before it can tell. */
+    fun showSealed(insistent: Boolean)
+
+    fun hideSealed()
+
     /** The SOS is over. [byThisPhone] needs no announcement. */
     fun ended(alert: Alert, byThisPhone: Boolean, quietly: Boolean)
 
@@ -96,6 +101,7 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
             combine(graph.alerts.alerts, unsaved, acknowledged.value, graph.family.info, testing) { _, _, _, _, _ -> }
                 .collect { wake.trySend(Unit) }
         }
+        graph.scope.launch { graph.alerts.maybeWaiting.collect { wake.trySend(Unit) } }
         graph.scope.launch {
             while (true) {
                 val busy = attempt("check the alerts") { step() } ?: true
@@ -196,8 +202,10 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
         val waiting = unseen.filter { isHeldBack(it) }
         val ringing = unseen - waiting.toSet()
 
-        if (ringing.isNotEmpty()) attempt("stay awake") { output.stayAwake() }
-        sounding = if (ringing.isNotEmpty() || testing.value) {
+        val sealed = self?.role == Role.PARENT && graph.alerts.maybeWaiting.value
+
+        if (ringing.isNotEmpty() || sealed) attempt("stay awake") { output.stayAwake() }
+        sounding = if (ringing.isNotEmpty() || sealed || testing.value) {
             attempt("sound the siren") { siren.start() } == true
         } else {
             attempt("stop the siren") { siren.stop() }
@@ -207,11 +215,16 @@ class AlertCentre(private val graph: Graph, private val siren: Siren, private va
         for (alert in active - waiting.toSet()) {
             attempt("show the alert") { output.show(alert, needsNobody(alert), insistent) }
         }
+        if (sealed) {
+            attempt("say that it must be unlocked") { output.showSealed(insistent) }
+        } else {
+            attempt("hide that notice") { output.hideSealed() }
+        }
         if (ringing.any { opened.add(it.key) }) attempt("open the alert screen") { output.openScreen() }
         all.filter { !it.isActive }.forEach { finish(it, self?.id) }
         val untold = active.filter { it.key in seen.value && !tellOthers(it, self?.id) }
         val unstopped = all.filter { it.stopping == Stopping.STILL_RECORDING && !stopAgain(it) }
-        ringing.isNotEmpty() || waiting.isNotEmpty() || untold.isNotEmpty() || unstopped.isNotEmpty()
+        ringing.isNotEmpty() || sealed || waiting.isNotEmpty() || untold.isNotEmpty() || unstopped.isNotEmpty()
     }
 
     private class EndedAgain(val because: Long, val at: Long, val wait: Long)

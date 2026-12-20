@@ -363,6 +363,9 @@
     <string name="alert_notice_sos">SOS from %1$s</string>
     <string name="alert_notice_drill">DRILL: practice SOS from %1$s</string>
     <string name="alert_notice_unseen">Open this now to stop the siren.</string>
+    <string name="alert_sealed_title">Unlock this phone now. It could be an SOS</string>
+    <string name="alert_sealed_text">One of the children\'s phones has sent something. This phone has restarted, and cannot read it until you unlock it once.</string>
+    <string name="alert_sealed_unlock">Unlock</string>
     <string name="alert_notice_seen">Still going on. Open this to see more.</string>
     <string name="alert_notice_safe">%1$s pressed I\'m OK. The SOS goes on until a parent ends it.</string>
     <string name="alert_notice_place_time">Phone was there at %1$s, within %2$d m</string>

@@ -178,6 +178,7 @@ class FakeMessages : MessageHistory {
 
 class FakeAlerts : AlertHistory {
     override val alerts = MutableStateFlow(emptyList<Alert>())
+    override val maybeWaiting = MutableStateFlow(false)
     val seen = mutableListOf<String>()
 
     override suspend fun markSeen(sosId: String) {

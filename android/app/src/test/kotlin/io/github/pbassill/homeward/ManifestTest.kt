@@ -70,6 +70,6 @@ class ManifestTest {
             },
         )
         val shut = ours.filterNot { it.exported }.map { shortName(it.name) }
-        assertEquals(emptySet<String>(), setOf("sos.SosActivity", "sos.SosService", "alert.AlertActivity") - shut.toSet())
+        assertEquals(emptySet<String>(), setOf("sos.SosActivity", "sos.SosService", "alert.AlertActivity", "alert.UnlockActivity") - shut.toSet())
     }
 }

@@ -78,6 +78,9 @@ class Phone(app: Application, private val dir: File) {
     /** Returns when nothing runs any more. The guard finishes what it has begun, and all tests share one Android. */
     suspend fun die() = withTimeout(30_000) { graph.scope.coroutineContext.job.cancelAndJoin() }
 
+    /** Files with messages that wait for the unlock. */
+    fun sealed(): List<File> = dir.walkTopDown().filter { it.isFile && it.parentFile?.name == "held" }.toList()
+
     /** Recordings that anyone could play who has the phone. */
     fun plainRecordings(): List<File> =
         dir.walkTopDown().filter { it.isFile && SosStandIn.MARK in it.readText(Charsets.ISO_8859_1) }.toList()
