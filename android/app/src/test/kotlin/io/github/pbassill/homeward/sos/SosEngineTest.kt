@@ -266,6 +266,34 @@ class SosEngineTest {
         assertTrue(world.audio.running)
     }
 
+    private val SosWorld.places get() = link.sent<Payload.SosLocation>().map { it.loc.lat }
+
+    @Test
+    fun `the first fresh place goes out at once, and not behind the old one`() = world { world ->
+        world.place(lat = 51.1)
+        world.hold()
+        world.pass(500)
+        world.place(lat = 51.2)
+        world.pass(100)
+        assertEquals(listOf(51.1, 51.2), world.places)
+    }
+
+    @Test
+    fun `a place that comes too soon is sent when its time has come, even if no other follows`() = world { world ->
+        world.hold()
+        world.place(lat = 51.1)
+        world.pass(1_000)
+        world.place(lat = 51.2)
+        world.pass(1_000)
+        world.place(lat = 51.3)
+        world.pass(500)
+        assertEquals(listOf(51.1), world.places)
+        world.pass(1_000)
+        assertEquals(listOf(51.1, 51.3), world.places)
+        world.pass(60_000)
+        assertEquals("and only once", listOf(51.1, 51.3), world.places)
+    }
+
     @Test
     fun `only a parent can end it, and only by its own id`() = world { world ->
         world.hold()
@@ -462,7 +490,7 @@ class SosEngineTest {
             world.place(lat = 51.0 + it * 1e-4)
             world.pass(1_000)
         }
-        assertEquals(20, world.link.sent<Payload.SosLocation>().size)
+        assertEquals("the first at once, and the last one three seconds after the one before", 21, world.link.sent<Payload.SosLocation>().size)
         runCurrent()
     }
 }

@@ -1,9 +1,16 @@
 package io.github.pbassill.homeward.sos
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
-/** One SOS, as its parts share it while the process lives. */
-class SosSession(val sos: SosRef) {
+/**
+ * One SOS, as its parts share it while the process lives.
+ *
+ * @property resumed it began before this process did, so the child's hold of the button is not on the screen.
+ */
+class SosSession(val sos: SosRef, val resumed: Boolean = false) {
     val sosId get() = sos.sosId
 
     /** The envelope of the alert, so that a part that starts again does not send a second one. */
@@ -35,4 +42,20 @@ interface SosPhone {
 
     /** Undoes [stayAwake] and [watchStrain]. */
     fun release()
+}
+
+/**
+ * Waits for the service before opening the camera or the microphone in an SOS that has been resumed. Without it
+ * Android hands out silence, or no camera, and the first minutes after a restart would be lost. It does not wait
+ * for long: if the service never comes, trying is better than nothing.
+ */
+class AfterService(private val types: () -> StateFlow<Int>, private val needed: Int, private val part: SosPart) : SosPart {
+    override suspend fun run(session: SosSession, working: () -> Unit) {
+        if (session.resumed) withTimeoutOrNull(WAIT_MILLIS) { types().first { it and needed != 0 } }
+        part.run(session, working)
+    }
+
+    private companion object {
+        const val WAIT_MILLIS = 5_000L
+    }
 }

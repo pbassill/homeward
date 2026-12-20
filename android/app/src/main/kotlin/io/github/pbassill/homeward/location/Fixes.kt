@@ -62,8 +62,11 @@ class SystemFixes(private val context: Context) : FixSource {
 
     @SuppressLint("MissingPermission") // Checked by allowed().
     override fun request(mode: LocationMode, onFix: (Loc) -> Unit): StatusProblem? {
-        stop()
-        if (!allowed()) return StatusProblem.LOCATION_PERMISSION_MISSING
+        if (!allowed()) {
+            stop()
+            return StatusProblem.LOCATION_PERMISSION_MISSING
+        }
+        val before = listener
         val ours = LocationListener { location -> location.toLoc().takeIf { it.isValid() }?.let(onFix) }
         listener = ours
         val asked = providersFor(mode).count { provider ->
@@ -76,6 +79,8 @@ class SystemFixes(private val context: Context) : FixSource {
                 false
             }
         }
+        // Only now: if nobody asked for a moment, the satellites would be switched off and have to begin again.
+        before?.let(manager::removeUpdates)
         return if (!manager.isLocationEnabled || asked == 0) StatusProblem.LOCATION_OFF else null
     }
 

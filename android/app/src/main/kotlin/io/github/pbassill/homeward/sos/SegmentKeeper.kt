@@ -4,8 +4,10 @@ import io.github.pbassill.homeward.Logs
 import io.github.pbassill.homeward.contract.MediaUpload
 import io.github.pbassill.homeward.contract.SosState
 import io.github.pbassill.homeward.core.protocol.MediaTrack
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -43,20 +45,30 @@ class SegmentKeeper(
         return Draft(sosId, track, seq, File(dir, "$sosId-${track.wire}-$seq.mp4"))
     }
 
+    /** @property hasContent whether anything was recorded at all. It is known before the recording is sealed. */
+    class Keeping(val hasContent: Deferred<Boolean>, val job: Job)
+
     /**
      * Seals [draft] and deletes its plain file. [finish] returns once the file is complete, and says whether
      * it is any good. This goes on even if the part that recorded it is stopped.
      */
-    fun keep(draft: Draft, startedAt: Long, finish: suspend () -> Boolean = { true }): Job = scope.launch(io) {
-        try {
-            if (finish()) submit(draft, startedAt)
-        } catch (e: IOException) {
-            Logs.warn("a recording was lost", e)
-        } catch (e: OutOfMemoryError) {
-            Logs.warn("a recording was too big", e)
-        } finally {
-            discard(draft)
+    fun keep(draft: Draft, startedAt: Long, finish: suspend () -> Boolean = { true }): Keeping {
+        val hasContent = CompletableDeferred<Boolean>()
+        val job = scope.launch(io) {
+            try {
+                val good = finish() && draft.file.length() > 0
+                hasContent.complete(good)
+                if (good) submit(draft, startedAt)
+            } catch (e: IOException) {
+                Logs.warn("a recording was lost", e)
+            } catch (e: OutOfMemoryError) {
+                Logs.warn("a recording was too big", e)
+            } finally {
+                hasContent.complete(false)
+                discard(draft)
+            }
         }
+        return Keeping(hasContent, job)
     }
 
     fun discard(draft: Draft) {

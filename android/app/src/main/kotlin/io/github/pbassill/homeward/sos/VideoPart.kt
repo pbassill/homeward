@@ -2,7 +2,6 @@ package io.github.pbassill.homeward.sos
 
 import io.github.pbassill.homeward.contract.Clock
 import io.github.pbassill.homeward.core.protocol.MediaTrack
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -27,7 +26,10 @@ interface VideoTake {
     suspend fun finished(): Boolean
 }
 
-/** Records video in files of ten seconds. If the camera is lost, this fails and the engine tries again. */
+/**
+ * Records video in files of ten seconds. If the camera is lost, or says that it records while its files stay
+ * empty, this fails and the engine tries again.
+ */
 class VideoPart(
     private val open: suspend () -> VideoCamera,
     private val keeper: SegmentKeeper,
@@ -41,7 +43,7 @@ class VideoPart(
         } finally {
             withContext(NonCancellable) {
                 // Closing the camera first would cut off the last recording.
-                withTimeoutOrNull(FINISH_MILLIS) { recording.saving?.join() }
+                withTimeoutOrNull(FINISH_MILLIS) { recording.saving?.job?.join() }
                 camera.close()
             }
         }
@@ -49,9 +51,10 @@ class VideoPart(
 
     private inner class Recording(val camera: VideoCamera, val sosId: String, val working: () -> Unit) {
         /** The last file, until it is sealed. The next one is recorded meanwhile. */
-        var saving: Job? = null
+        var saving: SegmentKeeper.Keeping? = null
 
         suspend fun recordOne() {
+            val before = saving
             val draft = keeper.next(sosId, MediaTrack.AV)
             val take = try {
                 camera.record(draft.file)
@@ -63,8 +66,12 @@ class VideoPart(
             try {
                 check(withTimeoutOrNull(BEGIN_MILLIS) { take.begun() } == true) { "the camera did not start recording" }
                 startedAt = clock.now()
-                working()
-                val endedEarly = withTimeoutOrNull(SEGMENT_MILLIS) { take.finished() } != null
+                val endedEarly = withTimeoutOrNull(SEGMENT_MILLIS) {
+                    // Only a file with something in it shows that the camera works.
+                    if (before != null) check(before.hasContent.await()) { "the camera gives no pictures" }
+                    if (before != null) working()
+                    take.finished()
+                } != null
                 check(!endedEarly) { "the camera stopped recording" }
             } finally {
                 // Even a recording that was cut off is worth keeping.

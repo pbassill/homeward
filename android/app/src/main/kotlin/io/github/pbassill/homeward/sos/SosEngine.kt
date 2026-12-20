@@ -185,7 +185,8 @@ class SosEngine(
     }
 
     private fun sessionFor(sos: SosRef): SosSession = synchronized(this) {
-        session?.takeIf { it.sosId == sos.sosId } ?: SosSession(sos).also { session = it }
+        val heldAt = (model as? SosModel.Active)?.heldAt
+        session?.takeIf { it.sosId == sos.sosId } ?: SosSession(sos, resumed = heldAt == null).also { session = it }
     }
 
     private fun release() {

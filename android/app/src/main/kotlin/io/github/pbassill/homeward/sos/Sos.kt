@@ -1,6 +1,7 @@
 package io.github.pbassill.homeward.sos
 
 import android.content.Context
+import android.content.pm.ServiceInfo
 import io.github.pbassill.homeward.contract.Graph
 import io.github.pbassill.homeward.contract.Incoming
 import io.github.pbassill.homeward.contract.graph
@@ -40,9 +41,14 @@ class Sos(private val context: Context, private val graph: Graph, private val ha
             { numbers.current }, hardware.texts, TextWording(context, graph.family)::textFor,
             { graph.location }, graph.clock, graph.problems, graph.stores,
         ),
-        Part.AUDIO to AudioPart(hardware.openMicrophone, keeper, graph.clock, graph.problems),
-        Part.VIDEO to VideoPart(hardware.openCamera, keeper, graph.clock),
+        Part.AUDIO to afterService(
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+            AudioPart(hardware.openMicrophone, keeper, graph.clock, graph.problems),
+        ),
+        Part.VIDEO to afterService(ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA, VideoPart(hardware.openCamera, keeper, graph.clock)),
     )
+
+    private fun afterService(type: Int, part: SosPart) = AfterService({ engine.foregroundTypes }, type, part)
 
     /** At every process start, before anything records. */
     fun onProcessStart() {

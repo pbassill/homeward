@@ -13,10 +13,12 @@ object TrackRules {
      * @param sinceLast milliseconds since the last point was sent, or null if none has been.
      * @param movedMetres how far this point is from that one.
      */
-    fun isDue(sinceLast: Long?, movedMetres: Double, connected: Boolean): Boolean = when {
-        sinceLast == null -> true
-        connected -> sinceLast >= CONNECTED_MILLIS
-        movedMetres >= MOVED_METRES -> sinceLast >= MOVING_MILLIS
-        else -> sinceLast >= STILL_MILLIS
+    fun isDue(sinceLast: Long?, movedMetres: Double, connected: Boolean): Boolean =
+        sinceLast == null || sinceLast >= interval(movedMetres, connected)
+
+    private fun interval(movedMetres: Double, connected: Boolean): Long = when {
+        connected -> CONNECTED_MILLIS
+        movedMetres >= MOVED_METRES -> MOVING_MILLIS
+        else -> STILL_MILLIS
     }
 }

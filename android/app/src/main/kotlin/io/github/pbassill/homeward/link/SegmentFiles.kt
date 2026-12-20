@@ -10,12 +10,11 @@ import java.io.IOException
 
 /**
  * Sealed segments waiting to be uploaded. The file name says which segment it is. When room runs out the
- * oldest video goes first, then the oldest sound and photos.
+ * oldest video goes first. Sound and photos go only to make room for newer sound and photos.
  */
 class SegmentFiles(
     private val dir: File,
     private val maxBytes: Long = 2L * 1024 * 1024 * 1024,
-    private val minFreeBytes: Long = 200L * 1024 * 1024,
     private val freeBytes: () -> Long = { dir.usableSpace },
 ) {
     class Segment internal constructor(internal val file: File, val info: MediaSegmentInfo) {
@@ -34,15 +33,16 @@ class SegmentFiles(
         dir.listFiles { file -> file.name.endsWith(DRAFT) }.orEmpty().forEach { it.delete() }
     }
 
-    fun save(info: MediaSegmentInfo, frame: ByteArray, wrappedKey: ByteArray): Boolean = synchronized(this) {
-        if (!makeRoom(frame.size.toLong())) {
+    /** [wrappedKey] is for sealing it again under another number. Without it the segment can still be sent. */
+    fun save(info: MediaSegmentInfo, frame: ByteArray, wrappedKey: ByteArray?): Boolean = synchronized(this) {
+        if (!makeRoom(info.track, frame.size.toLong())) {
             dropped++
             return false
         }
         val target = File(dir, nameOf(info))
         val draft = File(dir, target.name + DRAFT)
         try {
-            keyFile(target).writeBytes(wrappedKey)
+            if (wrappedKey != null) keyFile(target).writeBytes(wrappedKey)
             draft.outputStream().use {
                 it.write(frame)
                 it.fd.sync()
@@ -78,12 +78,22 @@ class SegmentFiles(
 
     fun backlog(): UploadBacklog = oldestFirst().let { all -> UploadBacklog(all.size, all.sumOf { it.size }, dropped) }
 
-    private fun makeRoom(bytes: Long): Boolean {
-        val waiting = oldestFirst().sortedBy { if (it.info.track == MediaTrack.AV) 0 else 1 }.toMutableList()
-        var used = waiting.sumOf { it.size }
-        while (used + bytes > maxBytes || freeBytes() - bytes < minFreeBytes) {
-            val victim = waiting.removeFirstOrNull() ?: return false
-            used -= victim.size
+    /** Returns false if this is more than we allow ourselves, and nothing may go to make room for it. */
+    private fun makeRoom(track: MediaTrack, bytes: Long): Boolean {
+        val all = oldestFirst()
+        val video = all.filter { it.info.track == MediaTrack.AV }
+        val victims = if (track == MediaTrack.AV) video else video + (all - video.toSet())
+        val mayGo = victims.sumOf { it.size }
+        val over = all.sumOf { it.size } + bytes - maxBytes
+        if (over > mayGo) return false
+        val floor = if (track == MediaTrack.AV) VIDEO_LEAVES_FREE else SOUND_LEAVES_FREE
+        // On a phone that is full of other things, deleting what we have would not be enough. Then it is kept, and
+        // the new one is written if it can be.
+        val short = (floor + bytes - freeBytes()).takeIf { it <= mayGo } ?: 0
+        var toFree = maxOf(over, short)
+        for (victim in victims) {
+            if (toFree <= 0) break
+            toFree -= victim.size
             delete(victim)
             dropped++
         }
@@ -118,5 +128,9 @@ class SegmentFiles(
     private companion object {
         const val SEALED = ".sealed"
         const val DRAFT = ".draft"
+
+        /** The rest of the app needs a little room too, above all to save an SOS. Sound may go further than video. */
+        const val VIDEO_LEAVES_FREE = 20L * 1024 * 1024
+        const val SOUND_LEAVES_FREE = 2L * 1024 * 1024
     }
 }

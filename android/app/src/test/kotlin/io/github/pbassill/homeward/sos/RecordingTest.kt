@@ -181,12 +181,15 @@ class RecordingTest {
         var breaksAfter: Long? = null
         var closed = false
 
+        /** It says that it records, and then there is nothing in the file. */
+        var empty = false
+
         override suspend fun record(target: File): VideoTake {
             val number = takes++
             val done = CompletableDeferred<Boolean>()
             fun finish() {
-                if (!done.isCompleted) target.writeText("take $number")
-                done.complete(true)
+                if (!done.isCompleted && !empty) target.writeText("take $number")
+                done.complete(!empty)
             }
             breaksAfter?.let { scope.backgroundScope.launch { delay(it).also { finish() } } }
             return object : VideoTake {
@@ -217,11 +220,23 @@ class RecordingTest {
         val job = record(video(camera)) { worked++ }
         pass(25_000)
         assertEquals(listOf("take 0", "take 1"), upload.segments.map { it.plain.decodeToString() })
-        assertEquals(3, worked)
+        assertEquals("after each file that has something in it", 2, worked)
         job.cancelAndJoin()
         runCurrent()
         assertTrue(camera.closed)
         assertArrayEquals("take 2".toByteArray(), upload.segments.last().plain)
+        assertEquals(emptyList<File>(), plainFiles())
+    }
+
+    @Test
+    fun `a camera that begins but gives no pictures is a failure, and never counts as working`() = runTest {
+        val camera = FakeCamera(this).apply { empty = true }
+        var worked = 0
+        record(video(camera)) { worked++ }
+        pass(15_000)
+        assertEquals("the camera gives no pictures", outcome?.message)
+        assertEquals(0, worked)
+        assertTrue(camera.closed)
         assertEquals(emptyList<File>(), plainFiles())
     }
 
