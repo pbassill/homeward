@@ -1,4 +1,470 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Text for parent/ and alert/. Begin each name with the package it belongs to. -->
 <resources>
+    <string name="parent_home_tab">Home</string>
+    <string name="parent_map_tab">Map</string>
+    <string name="parent_messages_tab">Messages</string>
+    <string name="parent_internet_tab">Internet</string>
+    <string name="parent_try_again">Try again</string>
+    <string name="parent_no_app">No app on this phone can open that.</string>
+    <string name="parent_not_saved">This phone could not save that. Free some space, then try again.</string>
+
+    <!-- Times -->
+    <string name="parent_just_now">Just now</string>
+    <string name="parent_clock_ahead">In the future, so a phone\'s clock is wrong</string>
+    <plurals name="parent_seconds_ago">
+        <item quantity="one">%1$d second ago</item>
+        <item quantity="other">%1$d seconds ago</item>
+    </plurals>
+    <plurals name="parent_minutes_ago">
+        <item quantity="one">%1$d minute ago</item>
+        <item quantity="other">%1$d minutes ago</item>
+    </plurals>
+    <plurals name="parent_hours_ago">
+        <item quantity="one">%1$d hour ago</item>
+        <item quantity="other">%1$d hours ago</item>
+    </plurals>
+    <plurals name="parent_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+
+    <!-- Home -->
+    <string name="parent_home_title">Your children</string>
+    <string name="parent_no_children">No child\'s phone is in the family yet.</string>
+    <string name="parent_not_connected">This phone may miss an SOS. %1$s.</string>
+    <string name="parent_never_heard">Nothing has been heard from this phone yet.</string>
+    <string name="parent_quiet">Nothing heard for over an hour. The phone may be off, out of signal, or out of battery. What is shown here may be out of date.</string>
+    <string name="parent_not_known">Not known</string>
+    <string name="parent_battery">Battery</string>
+    <string name="parent_percent">%1$d%%</string>
+    <string name="parent_place">Where they are</string>
+    <string name="parent_checkin">Last pressed I\'m OK</string>
+    <string name="parent_problems">Problems</string>
+    <string name="parent_problems_none">None reported</string>
+    <string name="parent_problems_title">This phone reports:</string>
+    <string name="parent_on">On</string>
+    <string name="parent_off">Off</string>
+    <string name="parent_on_until">On until %1$s</string>
+    <string name="parent_off_until">Off until %1$s</string>
+    <string name="parent_should_be_on">Should be on by now. The phone has not confirmed it</string>
+    <string name="parent_should_be_off">Should be off by now. The phone has not confirmed it</string>
+    <string name="parent_wrongly_on">On, but it should be off</string>
+    <string name="parent_wrongly_off">Off, but it should be on</string>
+    <string name="parent_not_enforced">The internet rules are not running on this phone</string>
+    <string name="parent_rules_waiting">The phone has not confirmed your newest rules yet</string>
+    <plurals name="parent_health_bad">
+        <item quantity="one">%1$d setting on this phone could stop you hearing an SOS.</item>
+        <item quantity="other">%1$d settings on this phone could stop you hearing an SOS.</item>
+    </plurals>
+
+    <!-- What a child's phone reports -->
+    <string name="parent_problem_unknown">Unknown problem: %1$s</string>
+    <string name="parent_problem_not_device_owner">Homeward is not in charge of this phone, so no rule is enforced. Set it up again with a computer.</string>
+    <string name="parent_problem_sensor_grants_not_allowed">Homeward may not give itself the camera, microphone and location. Set the phone up again.</string>
+    <string name="parent_problem_location_permission_missing">Homeward may not use the location.</string>
+    <string name="parent_problem_background_location_permission_missing">Homeward may not use the location in the background.</string>
+    <string name="parent_problem_camera_permission_missing">Homeward may not use the camera, so an SOS has no picture.</string>
+    <string name="parent_problem_microphone_permission_missing">Homeward may not use the microphone, so an SOS has no sound.</string>
+    <string name="parent_problem_notification_permission_missing">Homeward may not show notifications.</string>
+    <string name="parent_problem_sms_permission_missing">Homeward may not send texts, so an SOS has no backup without internet.</string>
+    <string name="parent_problem_exact_alarm_not_allowed">Homeward may not set exact alarms, so changes may come late.</string>
+    <string name="parent_problem_restriction_not_applied">Some settings on the phone could not be locked.</string>
+    <string name="parent_problem_uninstall_not_blocked">Homeward can be uninstalled.</string>
+    <string name="parent_problem_force_stop_not_blocked">Homeward can be stopped in the phone\'s settings.</string>
+    <string name="parent_problem_not_locked_down">The last set-up step, Lock down, has not been done.</string>
+    <string name="parent_problem_recovery_code_not_saved">The recovery code has not been written down.</string>
+    <string name="parent_problem_policy_invalid">The phone could not use the newest internet rules.</string>
+    <string name="parent_problem_policy_alarm_not_set">The internet may not switch at the right time.</string>
+    <string name="parent_problem_vpn_not_running">The internet rules are not running.</string>
+    <string name="parent_problem_vpn_not_always_on">The internet rules might not start by themselves.</string>
+    <string name="parent_problem_vpn_lockdown_failed">The internet could not be fully blocked.</string>
+    <string name="parent_problem_private_dns_not_off">A network setting may let the child round the website filter.</string>
+    <string name="parent_problem_dns_resolver_unreachable">The website filter cannot reach its service, so pages may not open.</string>
+    <string name="parent_problem_web_filter_unconfirmed">Not confirmed: nobody has checked on this phone that the browser obeys the website list.</string>
+    <string name="parent_problem_web_filter_not_applied">The website list could not be given to the browser.</string>
+    <string name="parent_problem_web_list_too_long">The website list is too long to use.</string>
+    <string name="parent_problem_install_block_not_applied">New apps can be installed.</string>
+    <string name="parent_problem_location_off">Location is turned off.</string>
+    <string name="parent_problem_location_no_fix">The phone cannot find where it is just now.</string>
+    <string name="parent_problem_battery_optimised">Android may put Homeward to sleep to save battery.</string>
+    <string name="parent_problem_battery_saver_on">Battery Saver is on. Locations and alerts may be late.</string>
+    <string name="parent_problem_clock_wrong">The phone\'s clock is wrong, so times may be too.</string>
+    <string name="parent_problem_sos_audio_failed">The last SOS could not record sound.</string>
+    <string name="parent_problem_sos_video_failed">The last SOS could not record a picture.</string>
+    <string name="parent_problem_sos_sms_failed">A backup text could not be sent.</string>
+    <string name="parent_problem_sos_not_received_by_relay">An SOS took too long to reach the relay.</string>
+    <string name="parent_problem_storage_low">The phone\'s storage is nearly full.</string>
+    <string name="parent_problem_storage_damaged">Some saved data was damaged and has been replaced.</string>
+    <string name="parent_problem_keys_unavailable">The phone\'s secure storage is not answering. Restart the phone.</string>
+
+    <!-- Messages -->
+    <string name="parent_channel_messages">Messages from the other parent</string>
+    <string name="parent_channel_urgent">Urgent messages from the other parent</string>
+    <string name="parent_channel_checkins">A child pressed I\'m OK</string>
+    <string name="parent_notice_message">Message from %1$s</string>
+    <string name="parent_notice_urgent">Urgent message from %1$s</string>
+    <string name="parent_notice_checkin">%1$s is OK</string>
+    <string name="parent_notice_checkin_text">Pressed I\'m OK at %1$s</string>
+    <string name="parent_messages_none">No messages yet.</string>
+    <string name="parent_to_everyone">Everyone</string>
+    <string name="parent_to_children">The children</string>
+    <string name="parent_message_label">Message</string>
+    <string name="parent_message_count">%1$d of %2$d</string>
+    <string name="parent_message_urgent">Urgent</string>
+    <string name="parent_message_send">Send</string>
+    <string name="parent_message_failed">The message was not sent. Try again.</string>
+    <string name="parent_message_unsaved">The message is on its way, but this phone could not save it. It is lost if the phone restarts first.</string>
+    <string name="parent_message_you">You</string>
+    <string name="parent_message_heading">%1$s to %2$s, %3$s</string>
+    <string name="parent_message_clock">The sender\'s clock said %1$s.</string>
+    <string name="parent_delivery_not_yet">Not delivered yet</string>
+    <string name="parent_delivery_delivered">Delivered %1$s</string>
+    <string name="parent_delivery_seen">Seen %1$s</string>
+    <string-array name="parent_phrases">
+        <item>Please come home now</item>
+        <item>Please press I\'m OK</item>
+        <item>I am on my way to you</item>
+        <item>I am outside</item>
+        <item>I will be a bit late</item>
+        <item>Please call me</item>
+        <item>Stay where you are</item>
+    </string-array>
+
+    <!-- Internet -->
+    <string name="parent_all_children">All children</string>
+    <string name="parent_internet_now">Now</string>
+    <string name="parent_internet_always">Messages, location, SOS and phone calls work even while the internet is off.</string>
+    <string name="parent_rules_not_ready">The rules are not ready. Unlock this phone and check that the child\'s phone is in the family.</string>
+    <string name="parent_rules_none">You have not set any rules for this phone yet. Until you choose websites, none will open.</string>
+    <string name="parent_rules_no_sites">No websites are allowed yet. Choose some under Websites.</string>
+    <string name="parent_rules_more">Change the rules</string>
+    <string name="parent_rules_for">For %1$s</string>
+    <string name="parent_rules_differ">These children have different rules now. You are looking at those of %1$s. Saving gives them to all the children above.</string>
+    <string name="parent_rules_unsaved">You have changes that are not saved. They stay here until the app closes.</string>
+    <string name="parent_rules_save">Save and send</string>
+    <string name="parent_rules_discard">Undo my changes</string>
+    <string name="parent_rules_sent">Sent to %1$s. The phone will confirm it on the home screen.</string>
+    <string name="parent_rules_not_shared">Sent to %1$s, but the other parent\'s phone could not be told yet. Homeward will try again.</string>
+    <string name="parent_rules_failed">Nothing was sent to %1$s. Unlock this phone and try again.</string>
+    <string name="parent_rules_too_many_sites">There are too many websites. Take some out.</string>
+    <string name="parent_rules_too_many_times">There are too many times. Take some out.</string>
+    <string name="parent_rules_not_valid">These rules contain a mistake, so they were not used.</string>
+    <string name="parent_clash_title">You both changed this</string>
+    <string name="parent_clash_line">%1$s changed %2$s for %3$s while you were editing.</string>
+    <string name="parent_clash_text">Nothing has been sent for them yet. Use your version, or keep theirs?</string>
+    <string name="parent_clash_mine">Use mine</string>
+    <string name="parent_overruled">%1$s has saved newer rules without some of your changes: %2$s.</string>
+    <string name="parent_overruled_back">Put my changes back</string>
+    <string name="parent_overruled_keep">Keep the newer rules</string>
+    <string name="parent_section_pause">off until or on until</string>
+    <string name="parent_section_times">the weekly times</string>
+    <string name="parent_section_categories">kinds of website</string>
+    <string name="parent_section_extra">extra websites</string>
+    <string name="parent_section_blocked">blocked websites</string>
+    <string name="parent_section_strict">strict mode</string>
+    <string name="parent_section_installs">app installs</string>
+    <string name="parent_section_numbers">backup text numbers</string>
+    <string name="parent_section_zone">the time zone</string>
+
+    <string name="parent_off_until_button">Turn off until…</string>
+    <string name="parent_on_until_button">Turn on until…</string>
+    <string name="parent_back_to_times">Go back to the weekly times</string>
+    <plurals name="parent_for_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="parent_until_time">Choose a time</string>
+    <string name="parent_until_value">Until %1$s</string>
+    <string name="parent_until_confirm">Do it</string>
+    <string name="parent_time_title">Choose a time</string>
+    <string name="parent_time_set">Set</string>
+
+    <string name="parent_installs_title">Installing apps</string>
+    <string name="parent_installs_closed">New apps cannot be installed.</string>
+    <string name="parent_installs_open">New apps can be installed until %1$s.</string>
+    <string name="parent_installs_some">New apps can be installed on some of these phones until %1$s.</string>
+    <string name="parent_installs_allow">Allow installs until…</string>
+    <string name="parent_installs_stop">Stop installs now</string>
+
+    <string name="parent_times_title">Weekly times</string>
+    <string name="parent_times_text">These are the times when the internet is off.</string>
+    <string name="parent_times_none">No times are set, so the internet stays on.</string>
+    <string name="parent_times_add">Add a time</string>
+    <string name="parent_times_edit">Change</string>
+    <string name="parent_times_unnamed">Off time</string>
+    <string name="parent_times_label">Name, such as Bedtime</string>
+    <string name="parent_times_days">Days on which it starts</string>
+    <string name="parent_times_no_days">Choose at least one day</string>
+    <string name="parent_times_every_day">Every day</string>
+    <string name="parent_times_start">Goes off at %1$s</string>
+    <string name="parent_times_end">Comes back on at %1$s</string>
+    <string name="parent_times_same_day">Off from %1$s to %2$s</string>
+    <string name="parent_times_overnight">Off from %1$s to %2$s the next day</string>
+    <string name="parent_times_whole_day">Off for 24 hours from %1$s</string>
+    <string name="parent_times_zone">Times are by the clock in %1$s.</string>
+    <string name="parent_times_zone_use">Use %1$s instead</string>
+    <string name="parent_preview_title">The next seven days</string>
+    <string name="parent_preview_key">This counts any off until or on until that is running. The red parts of each bar are off, from midnight to midnight.</string>
+    <string name="parent_preview_day">%1$s: %2$s</string>
+    <string name="parent_preview_on">on all day</string>
+    <string name="parent_preview_off">off all day</string>
+    <string name="parent_preview_off_at">off %1$s</string>
+    <string name="parent_preview_part">%1$s to %2$s</string>
+    <string name="parent_preview_always_on">With these times the internet is never off.</string>
+    <string name="parent_preview_always_off">With these times the internet is never on.</string>
+    <string name="parent_midnight">midnight</string>
+
+    <string name="parent_sites_title">Websites</string>
+    <string name="parent_sites_text">The child\'s browser opens only the websites chosen here. Everything else is blocked.</string>
+    <string name="parent_sites_categories">Kinds of website</string>
+    <string name="parent_sites_unreviewed">Not reviewed: nobody has opened and checked many of these sites for children. Look at them yourself before you allow them.</string>
+    <string name="parent_sites_unknown_category">This phone does not know the kind %1$s. Update Homeward to see what is in it.</string>
+    <plurals name="parent_sites_count">
+        <item quantity="one">%1$d site.</item>
+        <item quantity="other">%1$d sites.</item>
+    </plurals>
+    <plurals name="parent_sites_not_checked">
+        <item quantity="one">%1$d not reviewed.</item>
+        <item quantity="other">%1$d not reviewed.</item>
+    </plurals>
+    <string name="parent_sites_show">Show the sites</string>
+    <string name="parent_sites_hide">Hide the sites</string>
+    <string name="parent_site_line">%1$s: %2$s. %3$s</string>
+    <string name="parent_site_reviewed">Reviewed by %1$s on %2$s</string>
+    <string name="parent_site_unreviewed">Not reviewed</string>
+    <string name="parent_sites_extra">Extra websites</string>
+    <string name="parent_sites_extra_text">Allowed as well as the kinds above. Each entry covers the whole site.</string>
+    <string name="parent_sites_blocked">Blocked websites</string>
+    <string name="parent_sites_blocked_text">Blocked even if they are allowed above.</string>
+    <string name="parent_sites_field">Website, such as example.org</string>
+    <string name="parent_sites_add">Add</string>
+    <string name="parent_sites_remove">Remove %1$s</string>
+    <string name="parent_sites_total">The list uses %1$d of %2$d places.</string>
+    <string name="parent_sites_too_many">The list needs %1$d places, and the browser has room for %2$d. Take some out.</string>
+    <string name="parent_site_empty">Type a website first.</string>
+    <string name="parent_site_not_domain">That is not a website. It should look like example.org.</string>
+    <string name="parent_site_ip">Use a website\'s name, not a number.</string>
+    <string name="parent_site_covers_many">That would cover many unrelated websites. Be more exact.</string>
+    <string name="parent_site_already">That is on the list already.</string>
+    <string name="parent_strict_title">Strict mode</string>
+    <string name="parent_strict_text">Strict mode applies this website list to every app, not only the browser. Many apps will stop working, and so will parts of allowed websites that load from somewhere else. Leave it off unless the browser stops obeying the list.</string>
+    <string name="parent_strict_switch">Use strict mode</string>
+
+    <string name="parent_numbers_title">Backup text numbers</string>
+    <string name="parent_numbers_text">If an SOS cannot reach the internet, the child\'s phone texts its location to these numbers.</string>
+    <string name="parent_numbers_open">A text message is not encrypted. The phone networks can read it, and it may cost money.</string>
+    <string name="parent_numbers_none">No numbers yet, so an SOS without internet cannot reach you.</string>
+    <string name="parent_numbers_field">Mobile number, such as +447700900123</string>
+    <string name="parent_numbers_add">Add number</string>
+    <string name="parent_numbers_full">That is the most there can be: %1$d numbers.</string>
+    <string name="parent_number_bad">That is not a full phone number. It should look like +447700900123.</string>
+    <string name="parent_number_already">That number is on the list already.</string>
+
+    <!-- Map and place -->
+    <string name="parent_map_description">Map of where the children are</string>
+    <string name="parent_map_failed">The map could not start. The location below is still right.</string>
+    <string name="parent_map_stopped">The map ended the app the last time it started, so it has been left out. The location in words still works.</string>
+    <string name="parent_map_no_tiles">The map pictures could not be loaded. The dot, and the location below, are still right.</string>
+    <string name="parent_map_follow">Follow again</string>
+    <string name="parent_map_no_place">No location has arrived from this phone yet. If it is on and connected, one should come within a few minutes.</string>
+    <string name="parent_map_privacy">While this map is open, the children\'s phones send their location more often. The circle shows how accurate it is. The map service, OpenFreeMap, can tell roughly which area you look at.</string>
+    <string name="parent_place_grid_tab">Grid reference</string>
+    <string name="parent_place_words_tab">what3words</string>
+    <string name="parent_place_grid">OS grid reference</string>
+    <string name="parent_place_no_grid">None outside Great Britain</string>
+    <string name="parent_place_coordinates">Latitude, longitude</string>
+    <string name="parent_place_accuracy">Accurate to about</string>
+    <string name="parent_place_metres">%1$d m</string>
+    <string name="parent_place_age">Last known</string>
+    <string name="parent_place_age_value">%1$s, at %2$s</string>
+    <string name="parent_words_no_key">To see the three words here, add your own what3words key in Settings. You can open the place on their website without one.</string>
+    <string name="parent_words_website">Open the what3words website</string>
+    <string name="parent_words_shares">what3words is told this location if you open its website, or look at this tab with a key.</string>
+    <string name="parent_words_finding">Finding the words for this place…</string>
+    <string name="parent_words_value" translatable="false">///%1$s</string>
+    <string name="parent_words_what">what3words gives every 3 metre square in the world its own three words.</string>
+    <string name="parent_words_refused">what3words did not accept your key, or your plan does not include this. Check it in Settings.</string>
+    <string name="parent_words_unavailable">what3words did not answer. Use the grid reference.</string>
+
+    <!-- Settings -->
+    <string name="parent_settings_title">Settings</string>
+    <string name="parent_settings_phones">Add or remove phones</string>
+    <string name="parent_settings_about">About</string>
+    <string name="parent_settings_version">Version</string>
+    <string name="parent_settings_map_credit">Map: OpenFreeMap, OpenMapTiles and OpenStreetMap contributors, drawn by MapLibre.</string>
+    <string name="parent_key_title">what3words key</string>
+    <string name="parent_key_text">Optional. With a paid key of your own, the what3words tab shows the words by itself. Each look-up tells what3words where the child is. The key stays on this phone.</string>
+    <string name="parent_key_have">A key is saved on this phone.</string>
+    <string name="parent_key_label">New key</string>
+    <string name="parent_key_save">Save key</string>
+    <string name="parent_key_remove">Remove key</string>
+    <string name="parent_key_saved">Key saved. Open the what3words tab to check that it works.</string>
+    <string name="parent_key_removed">Key removed.</string>
+    <string name="parent_key_bad">That does not look like a what3words key.</string>
+    <string name="parent_phrases_title">Quick phrases</string>
+    <string name="parent_phrases_text">Your own phrases appear first when you write a message.</string>
+    <string name="parent_phrases_label">New phrase</string>
+    <string name="parent_phrases_add">Add phrase</string>
+
+    <!-- Health check -->
+    <string name="parent_health_title">Health check</string>
+    <string name="parent_health_text">What this phone needs so that you hear an SOS.</string>
+    <string name="parent_health_good">Good</string>
+    <string name="parent_health_bad_word">Needs you</string>
+    <string name="parent_health_not_confirmed">Not confirmed</string>
+    <string name="parent_health_checking">Checking…</string>
+    <string name="parent_health_again">Check again</string>
+    <string name="parent_health_cannot_open">That settings page did not open. Look for Homeward in the phone\'s own settings.</string>
+    <string name="parent_health_relay">Relay answers</string>
+    <string name="parent_health_relay_bad">The relay did not answer. Until it does, this phone gets no SOS. Check this phone\'s connection, then the relay.</string>
+    <string name="parent_siren_test">Test the siren</string>
+    <string name="parent_siren_test_text">This plays the siren at full volume for three seconds.</string>
+    <string name="parent_siren_failed">The siren could not play. An SOS would only show a notification.</string>
+    <string name="parent_health_this_phone">Other problems on this phone</string>
+    <string name="parent_health_unproven">These checks read this phone\'s settings. Only a drill, started on the child\'s phone, shows that an SOS really reaches you. Practise one now and then, also with this phone locked and set to Do Not Disturb.</string>
+    <string name="parent_health_notifications">Notifications</string>
+    <string name="parent_health_notifications_why">Without notifications, an SOS cannot open its screen while the phone is locked.</string>
+    <string name="parent_health_channel">SOS notifications</string>
+    <string name="parent_health_channel_why">The SOS notification has been turned off or turned down. Set it to make a sound and pop up.</string>
+    <string name="parent_health_full_screen">Full-screen alerts</string>
+    <string name="parent_health_full_screen_why">Without this, an SOS does not fill the screen of a locked phone.</string>
+    <string name="parent_health_dnd">Do Not Disturb</string>
+    <string name="parent_health_dnd_why">An SOS may not get through Do Not Disturb. Give Homeward access, and let its SOS notification override it.</string>
+    <string name="parent_health_silence">Not in total silence</string>
+    <string name="parent_health_silence_why">This phone is in total silence. Nothing gets through that, not even an SOS.</string>
+    <string name="parent_health_battery">Always running</string>
+    <string name="parent_health_battery_why">Android may put Homeward to sleep to save battery, and an SOS would come late.</string>
+    <string name="parent_health_background">Background use</string>
+    <string name="parent_health_background_why">Homeward is not allowed to run in the background, so it gets nothing while closed.</string>
+    <string name="parent_health_alarms">Exact alarms</string>
+    <string name="parent_health_alarms_why">Homeward may not set exact alarms, so a lost connection may go unnoticed for longer.</string>
+
+    <!-- SOS alert -->
+    <string name="alert_channel">SOS</string>
+    <string name="alert_channel_text">A child has pressed SOS. Never turn this off.</string>
+    <string name="alert_channel_over">SOS has ended</string>
+    <string name="alert_unknown_child">A child</string>
+    <string name="alert_other_parent">The other parent</string>
+    <string name="alert_notice_sos">SOS from %1$s</string>
+    <string name="alert_notice_drill">DRILL: practice SOS from %1$s</string>
+    <string name="alert_notice_unseen">Open this now to stop the siren.</string>
+    <string name="alert_notice_seen">Still going on. Open this to see more.</string>
+    <string name="alert_notice_safe">%1$s pressed I\'m OK. The SOS goes on until a parent ends it.</string>
+    <string name="alert_notice_place_time">Position at %1$s</string>
+    <string name="alert_over_sos">SOS from %1$s has ended</string>
+    <string name="alert_over_drill">Drill with %1$s has ended</string>
+    <string name="alert_over_by">Ended by %1$s</string>
+    <string name="alert_open">Open the SOS</string>
+    <string name="alert_close">Close</string>
+    <string name="alert_detail_title">SOS</string>
+    <string name="alert_none_active">No SOS is going on.</string>
+    <string name="alert_unknown">This alert is not on this phone.</string>
+    <string name="alert_title_sos">SOS from %1$s</string>
+    <string name="alert_title_drill">Drill with %1$s</string>
+    <string name="alert_banner_sos">This is a real SOS</string>
+    <string name="alert_banner_drill">DRILL. This is practice</string>
+    <string name="alert_banner_over">This SOS has ended</string>
+    <string name="alert_drill_text">The child started this as a drill. Everything works as in a real SOS, except the button for 999.</string>
+    <string name="alert_start_missing">The message that started it has not arrived yet. Treat it as real.</string>
+    <string name="alert_received">First heard of at %1$s</string>
+    <string name="alert_started">Started %1$s (%2$s)</string>
+    <string name="alert_clock">The relay received it at %1$s. One of the clocks is wrong, or it was delayed.</string>
+    <string name="alert_safe">The child pressed I\'m OK at %1$s. Somebody else could have pressed it. Check with them before you end the SOS.</string>
+    <string name="alert_ended">Ended at %1$s</string>
+    <string name="alert_acknowledge">I have seen this. Stop the siren</string>
+    <string name="alert_switch">Show the SOS from %1$s</string>
+    <string name="alert_map">Live map</string>
+    <string name="alert_no_place">No location yet. It will show here as soon as it arrives.</string>
+    <string name="alert_place_before">This is from before the SOS. No location has come since.</string>
+    <string name="alert_call_title">Call for help</string>
+    <string name="alert_call_drill">In a real SOS, a button here opens the dialler with 999. It is switched off in a drill. Never call 999 to practise.</string>
+    <string name="alert_script_intro">Say this first. Otherwise the operator will think the danger is where you are.</string>
+    <string name="alert_script">“Police, please. My child, %1$s, is in danger and is NOT with me. I am calling from somewhere else. I can see where their phone is, and I will read it to you now.”\n\nThen read out the location above, how accurate it is and how old it is. Say that the phone is still sending its location.</string>
+    <string name="alert_dial">Open dialler: 999</string>
+    <string name="alert_dial_text">Homeward cannot place the call. Press call in the dialler. During the call, the Homeward notification shows the location to read out.</string>
+    <string name="alert_dial_failed">The dialler did not open. Open your phone app and dial 999 yourself.</string>
+    <string name="alert_seen_title">Who has seen this</string>
+    <string name="alert_seen_you">You</string>
+    <string name="alert_seen">Has seen it</string>
+    <string name="alert_not_seen">Not yet</string>
+    <string name="alert_only_parent">Yours is the only parent phone in the family.</string>
+    <string name="alert_end">End the SOS</string>
+    <string name="alert_end_drill">End the drill</string>
+    <string name="alert_end_text">The phone of %1$s stops recording and stops sending its live location. The siren stops on both parents\' phones. It cannot be undone.</string>
+    <string name="alert_end_certain">I have spoken to %1$s, or I know they are safe</string>
+    <string name="alert_end_certain_drill">The drill with %1$s is finished</string>
+    <string name="alert_end_now">End it now</string>
+    <string name="alert_end_keep">Keep it going</string>
+    <string name="alert_end_failed">The SOS was not ended. Try again.</string>
+
+    <!-- Recordings -->
+    <string name="alert_recording_title">Recordings</string>
+    <string name="alert_recording_loading">Looking for recordings…</string>
+    <string name="alert_recording_none_yet">No recordings have arrived yet.</string>
+    <string name="alert_recording_none">The relay has no recordings of this SOS. It keeps them for 30 days unless you changed that.</string>
+    <string name="alert_recording_newest">Newest recorded at %1$s</string>
+    <string name="alert_recording_moment">Playing what was recorded at %1$s</string>
+    <string name="alert_recording_paused">Paused</string>
+    <string name="alert_recording_waiting">Waiting for the next recording to arrive…</string>
+    <string name="alert_recording_finished">That is the end of what has arrived.</string>
+    <string name="alert_no_picture">No picture for this moment. The sound goes on if there is any.</string>
+    <string name="alert_play_live">Play live</string>
+    <string name="alert_play_start">Play from the start</string>
+    <string name="alert_play_pause">Pause</string>
+    <string name="alert_play_on">Go on playing</string>
+    <string name="alert_player_failed">The recordings cannot be played on this phone just now. You can still save them.</string>
+    <string name="alert_player_stopped">The player ended the app the last time it started, so it has been left out. You can still save the recordings.</string>
+    <plurals name="alert_segments">
+        <item quantity="one">%1$d recorded part</item>
+        <item quantity="other">%1$d recorded parts</item>
+    </plurals>
+    <plurals name="alert_segments_missing">
+        <item quantity="one">%1$d part is missing or still on its way</item>
+        <item quantity="other">%1$d parts are missing or still on their way</item>
+    </plurals>
+    <plurals name="alert_segments_unplayable">
+        <item quantity="one">%1$d part could not be played</item>
+        <item quantity="other">%1$d parts could not be played</item>
+    </plurals>
+    <string name="alert_media_offline">The relay cannot be reached just now.</string>
+    <string name="alert_media_refused">The relay refused.</string>
+    <string name="alert_media_damaged">A recording did not pass its check.</string>
+    <string name="alert_media_locked">Unlock this phone first.</string>
+    <string name="alert_save">Save a copy as evidence</string>
+    <string name="alert_save_text">A saved copy is one ZIP file with the recordings, the places and the times. It is not encrypted, so keep it somewhere safe.</string>
+    <string name="alert_saving">Saving part %1$d of %2$d…</string>
+    <plurals name="alert_saved">
+        <item quantity="one">Saved, with %1$d recorded part.</item>
+        <item quantity="other">Saved, with %1$d recorded parts.</item>
+    </plurals>
+    <string name="alert_saved_incomplete">Saved %1$d parts, but %2$d could not be saved. The file lists them. Try again before you delete anything.</string>
+    <string name="alert_save_offline">Nothing was saved, because the relay cannot be reached. Try again.</string>
+    <string name="alert_save_cannot_write">The file could not be written there. Choose another place, or free some space.</string>
+    <string name="alert_delete">Delete from the relay</string>
+    <string name="alert_delete_title">Delete for ever?</string>
+    <string name="alert_delete_text">This deletes every recording of this SOS for both parents. It cannot be undone. If it could be evidence, save a copy first.</string>
+    <plurals name="alert_delete_phone_text">
+        <item quantity="one">This deletes everything listed for this phone: the recordings of %1$d SOS. It cannot be undone. If any could be evidence, save a copy first.</item>
+        <item quantity="other">This deletes everything listed for this phone: the recordings of %1$d SOSes. It cannot be undone. If any could be evidence, save a copy first.</item>
+    </plurals>
+    <string name="alert_deleted">Deleted from the relay.</string>
+
+    <!-- History -->
+    <string name="alert_history_title">Past alerts and recordings</string>
+    <string name="alert_history_alerts">Alerts</string>
+    <string name="alert_history_none">No SOS has been received.</string>
+    <string name="alert_row">%1$s, %2$s</string>
+    <string name="alert_state_active">Going on now</string>
+    <string name="alert_state_over">Ended</string>
+    <string name="alert_state_drill">Drill, ended</string>
+    <string name="alert_history_recordings">Stored recordings</string>
+    <string name="alert_recordings_text">Everything the relay still holds. It deletes recordings by itself after 30 days unless you changed that.</string>
+    <string name="alert_recordings_refresh">Look again</string>
+    <string name="alert_recordings_none">The relay holds no recordings.</string>
+    <string name="alert_recordings_gone">A phone that has left the family</string>
+    <string name="alert_recordings_gone_text">These can be deleted but not opened, because that phone\'s key is no longer trusted.</string>
+    <string name="alert_recordings_no_alert">No alert for this recording has reached this phone. Open it and check.</string>
+    <string name="alert_recordings_play">Open the recording</string>
+    <string name="alert_recordings_delete_phone">Delete everything from %1$s</string>
 </resources>
