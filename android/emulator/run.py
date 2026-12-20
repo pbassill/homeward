@@ -250,9 +250,11 @@ class Reach:
     @staticmethod
     def ask(method, argument):
         uri = f"content://{TESTS}.outsider"
-        text = shell(f"content call --uri {uri} --method {method} --arg {shlex.quote(argument)}")
+        # The "content" program does not take an empty argument.
+        given = f" --arg {shlex.quote(argument)}" if argument else ""
+        text = shell(f"content call --uri {uri} --method {method}{given}")
         outcome = re.search(r"outcome=([^},\]\s]+)", text)
-        return outcome[1] if outcome else "no answer"
+        return outcome[1] if outcome else f"no answer: {text.strip()[-300:]}"
 
     def all_refused(self, times=3):
         """Only a refusal counts. "No answer" means that the other app did not get as far as trying."""
@@ -413,10 +415,16 @@ def wake_and_answer(report):
         return re.search(r"ResumedActivity.*AlertActivity", shell("dumpsys activity activities"))
 
     report.check("The siren sounds, on the alarm channel", until(60, siren_sounds))
-    report.check("The alert covers the lock screen", until(30, alert_is_up))
+    # Android's own interface may be starting again just now. Homeward asks for the screen every 20 to 25 seconds.
+    report.check("The alert covers the lock screen", until(75, alert_is_up))
     report.check("The display comes on", until(10, lambda: not is_dark()))
     notice = shell("dumpsys notification --noredact")
     report.check("The notification asks for the full screen", re.search(r"fullscreenIntent=PendingIntent", notice, re.I))
+    shell("input keyevent KEYCODE_SLEEP")
+    if report.check("The display can be turned off", until(10, is_dark)):
+        # Nobody has answered yet.
+        report.check("It comes on again by itself", until(75, lambda: not is_dark()))
+        report.check("With the alert over the lock screen", until(10, alert_is_up))
     button = find(ACKNOWLEDGE)
     if report.check("The alert can be answered without the PIN", button, "there is no such button"):
         shell(f"input tap {button[0]} {button[1]}")
@@ -637,6 +645,8 @@ def main():
             print("This is not an emulator. Nothing was done.")
             return 2
         report.logs.start()
+        # A slow start makes Android say that its own interface does not respond, and that notice would cover Homeward.
+        shell("settings put global hide_error_dialogs 1", strict=True)
         relay = Relay(options.relay, options.keep / "relay-data")
         probe = Probe(("127.0.0.1", 0), Probe.Greet)
         threading.Thread(target=probe.serve_forever, daemon=True).start()
