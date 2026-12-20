@@ -17,6 +17,16 @@
         android:required="false" />
 
     <!-- BEGIN guard permissions: the guard team edits only between these two lines -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+
+    <!-- The browser whose websites we manage, and other apps that can show web pages. -->
+    <queries>
+        <package android:name="app.vanadium.browser" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <!-- END guard permissions -->
 
     <!-- BEGIN sos, location, child permissions: the child team edits only between these two lines -->
@@ -87,6 +97,29 @@
                 android:resource="@xml/device_admin" />
             <intent-filter>
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Android starts this as the always-on VPN. It must be found before the first unlock too, or
+             changing the rules then would fail and turn always-on off. -->
+        <service
+            android:name=".guard.vpn.HomewardVpnService"
+            android:directBootAware="true"
+            android:exported="true"
+            android:foregroundServiceType="systemExempted"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".guard.PolicyReceiver"
+            android:directBootAware="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
         <!-- END guard -->
