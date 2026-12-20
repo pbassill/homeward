@@ -22,6 +22,9 @@ import io.github.pbassill.homeward.contract.Peer
 import io.github.pbassill.homeward.contract.PeerState
 import io.github.pbassill.homeward.contract.Stopping
 import io.github.pbassill.homeward.core.policy.Policy
+import io.github.pbassill.homeward.parent.internet.ChildRules
+import io.github.pbassill.homeward.parent.internet.sectionsText
+import io.github.pbassill.homeward.pairing.FamilyChanges
 import io.github.pbassill.homeward.ui.Body
 import io.github.pbassill.homeward.ui.Fact
 import io.github.pbassill.homeward.ui.FoundationFeature
@@ -54,12 +57,16 @@ fun HomeScreen(navigator: Navigator) {
         if (link != LinkState.Connected) {
             Notice(stringResource(R.string.parent_not_connected, stringResource(textFor(link))), NoticeKind.PROBLEM)
         }
+        FamilyChanges(onPhones = { navigator.open(Routes.FAMILY) })
         HealthNotice(navigator)
         if (children.isEmpty()) {
             Body(stringResource(R.string.parent_no_children))
             PrimaryButton(stringResource(R.string.add_phone_title), { navigator.open(FoundationFeature.ADD_PHONE) })
         }
-        children.forEach { child -> ChildCard(child, states[child.id], rules[child.id]?.current, now) }
+        children.forEach { child ->
+            ChildCard(child, states[child.id], rules[child.id]?.current, now)
+            rules[child.id]?.let { Overruled(child, it, now, navigator) }
+        }
         SecondaryButton(stringResource(R.string.alert_history_title), { navigator.open(Routes.HISTORY) })
         SecondaryButton(stringResource(R.string.parent_settings_title), { navigator.open(Routes.SETTINGS) })
     }
@@ -122,6 +129,17 @@ private fun ChildCard(child: Peer, state: PeerState?, policy: Policy?, now: Long
     }
 }
 
+/** Otherwise a parent would believe that a change is in force which the other parent's save has undone. */
+@Composable
+private fun Overruled(child: Peer, rules: ChildRules, now: Long, navigator: Navigator) {
+    val lost = rules.overruled(now)
+    if (lost.isEmpty()) return
+    val family by LocalGraph.current.family.info.collectAsStateWithLifecycle()
+    val by = peerName(family?.peer(rules.from))
+    Notice(stringResource(R.string.parent_overruled_for, peerName(child), by, sectionsText(lost)), NoticeKind.PROBLEM)
+    SecondaryButton(stringResource(R.string.parent_internet_tab), { navigator.open(Routes.INTERNET) })
+}
+
 @Composable
 private fun checkInText(pressed: Long, received: Long, now: Long): String =
     if (abs(received - pressed) > DISAGREE_MILLIS) {
@@ -144,7 +162,7 @@ private fun PhoneProblems(state: PeerState) {
 
 @Composable
 fun internetText(view: InternetView, policy: Policy?, now: Long): String {
-    val until = view.until?.let { Times.at(it, now, policy?.zone ?: ZoneId.systemDefault()) }
+    val until = view.until?.let { timeIn(policy?.zone ?: ZoneId.systemDefault(), it, now) }
     val state = when (view.now) {
         InternetNow.UNKNOWN -> stringResource(R.string.parent_not_known)
         InternetNow.ON -> until?.let { stringResource(R.string.parent_on_until, it) } ?: stringResource(R.string.parent_on)

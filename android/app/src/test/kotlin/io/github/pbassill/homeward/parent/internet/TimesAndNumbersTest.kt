@@ -52,6 +52,18 @@ class TimesAndNumbersTest {
     }
 
     @Test
+    fun `a pause says nothing about the hours before it`() {
+        val now = at("2026-01-14T12:00")
+        val off = WeekPreview.of(policy(daily("20:00", "07:00")).copy(blockUntil = at("2026-01-14T14:00")), now)
+        assertEquals(listOf("00:00-07:00", "12:00-14:00", "20:00-midnight"), off[0].text())
+        val on = WeekPreview.of(policy(daily("20:00", "07:00")).copy(allowUntil = at("2026-01-15T09:00")), now)
+        assertEquals(listOf("00:00-07:00"), on[0].text())
+        assertEquals(listOf("20:00-midnight"), on[1].text())
+        val night = WeekPreview.of(policy(daily("20:00", "07:00")).copy(blockUntil = at("2026-01-14T23:00")), at("2026-01-14T21:00"))
+        assertEquals("it is one stretch", listOf("00:00-07:00", "20:00-midnight"), night[0].text())
+    }
+
+    @Test
     fun `the days on which the clocks change are drawn right`() {
         val spring = WeekPreview.of(policy(daily("20:00", "07:00")), at("2026-03-29T12:00"))[0]
         assertEquals(listOf("00:00-07:00", "20:00-midnight"), spring.text())

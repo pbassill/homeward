@@ -33,14 +33,29 @@ private class FakeDeck(private val clock: FakeClock) : Deck {
     override var skipped = 0
 
     private fun settle() {
-        while (queue.isNotEmpty() && clock.elapsed() - began >= LENGTH) {
+        while (queue.isNotEmpty() && time - began >= LENGTH) {
             queue.removeAt(0)
             began += LENGTH
             queue.firstOrNull()?.let(played::add)
         }
     }
 
-    override val playing: Deck.Playing? get() = settle().let { queue.firstOrNull()?.let { Deck.Playing(it, clock.elapsed() - began) } }
+    /** As during a call: it stands still where it is. */
+    override var silenced = false
+        set(value) {
+            if (value) stoodAt = clock.elapsed() else if (field) began += clock.elapsed() - stoodAt
+            field = value
+        }
+    private var stoodAt = 0L
+    var tries = 0
+
+    override fun tryAgain() {
+        tries++
+    }
+
+    private val time get() = if (silenced) stoodAt else clock.elapsed()
+
+    override val playing: Deck.Playing? get() = settle().let { queue.firstOrNull()?.let { Deck.Playing(it, time - began) } }
     override val left: Int get() = settle().let { queue.size }
 
     override fun add(item: MediaItem, bytes: ByteArray) {
@@ -117,6 +132,52 @@ class RecordingTest {
     fun `a clock that was put back does not end the recording`() {
         val (before, after) = audio(5, 1_000_000) to audio(6, 400_000)
         assertEquals(after, Timeline(listOf(before, after)).soundAfter(before))
+    }
+
+    @Test
+    fun `during a call the picture goes on without the sound, and catches up afterwards`() = runTest {
+        arrive(audio(0), video(0), audio(1), video(1))
+        val player = player()
+        pass(clock, 1_000)
+        player.playNewest()
+        pass(clock, 2_000)
+        assertFalse(player.state.value.silenced)
+        val heard = checkNotNull(player.state.value.moment)
+
+        sound.silenced = true
+        pass(clock, 5_000)
+        assertTrue(player.state.value.silenced)
+        assertEquals("the picture's own clock", (heard + 5_000).toDouble(), player.state.value.moment!!.toDouble(), 600.0)
+        assertTrue(sound.tries > 0)
+        arrive(audio(2), video(2), audio(3), video(3), audio(4), video(4))
+        pass(clock, 8_000)
+        assertEquals("it has gone on to the next file", 2, picture.numbers.last())
+
+        sound.silenced = false
+        pass(clock, 1_000)
+        assertFalse(player.state.value.silenced)
+        assertEquals("the sound goes on from the newest, not from where it stopped", 4, sound.numbers.last())
+        assertEquals(4, picture.numbers.last())
+    }
+
+    @Test
+    fun `without sound it waits at the end of the picture, and from the start it goes on where it was`() = runTest {
+        arrive(audio(0), video(0), audio(1), video(1), audio(2), video(2))
+        val player = player()
+        pass(clock, 1_000)
+        player.playFromStart()
+        pass(clock, 2_000)
+        sound.silenced = true
+        pass(clock, 60_000)
+        assertFalse("nothing says that it is playing", player.state.value.hasPicture)
+        assertTrue(player.state.value.moment!! <= 31_000)
+        arrive(video(3))
+        pass(clock, 4_000)
+        assertEquals("it has waited for this one", 3, picture.numbers.last())
+        sound.silenced = false
+        pass(clock, 1_000)
+        assertEquals("nothing is skipped that has not been heard", 0, sound.numbers.last())
+        assertEquals(0, picture.numbers.last())
     }
 
     @Test

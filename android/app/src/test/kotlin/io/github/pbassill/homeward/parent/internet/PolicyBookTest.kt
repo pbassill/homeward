@@ -153,6 +153,7 @@ class PolicyBookTest {
         // The first parent knows the number from the child, and has not been sent the rules themselves yet.
         val status = PhoneStatus(1, 2, FilterState.ON, emptyList(), 50, "1")
         first.phones.states.value = mapOf(child.id to PeerState(1, status, 1))
+        assertTrue(first.book.startOver(child.id))
         assertEquals(SaveResult.Saved(3, shared = true), first.edit { it.copy(categories = listOf("news")) })
         second.receive(first.copies(), first)
         val lost = second.book.rules.value.getValue(child.id).overruled(now)
@@ -196,7 +197,50 @@ class PolicyBookTest {
     fun `a number above what the child has applied is used even on a new phone`() = runTest {
         val status = PhoneStatus(1, 41, FilterState.ON, emptyList(), 50, "1")
         first.phones.states.value = mapOf(child.id to PeerState(1, status, 1))
+        assertTrue(first.book.startOver(child.id))
         assertEquals(SaveResult.Saved(42, shared = true), first.edit { it.copy(strictDns = true) })
+    }
+
+    @Test
+    fun `rules that this phone has not seen are not replaced by accident`() = runTest {
+        second.edit { it.copy(allowDomains = listOf("b.example")) }
+        val copies = second.copies()
+        val status = PhoneStatus(1, 1, FilterState.ON, emptyList(), 50, "1")
+        first.phones.states.value = mapOf(child.id to PeerState(1, status, 1))
+        assertTrue(first.book.isBehind(child.id))
+        assertEquals(SaveResult.NotArrived, first.edit { it.copy(strictDns = true) })
+        assertTrue("nothing is sent", first.link.sent.isEmpty())
+
+        first.receive(copies, second)
+        assertFalse(first.book.isBehind(child.id))
+        assertEquals(SaveResult.Saved(2, shared = true), first.edit { it.copy(strictDns = true) })
+        assertEquals(listOf("b.example"), first.book.current(child.id).allowDomains)
+
+        // Starting over counts only for the rules that the parent was told about.
+        first.phones.states.value = mapOf(child.id to PeerState(1, status.copy(policyVersion = 3), 1))
+        assertTrue(first.book.startOver(child.id))
+        assertFalse(first.book.isBehind(child.id))
+        first.phones.states.value = mapOf(child.id to PeerState(1, status.copy(policyVersion = 4), 1))
+        assertEquals(SaveResult.NotArrived, first.edit { it.copy(strictDns = false) })
+    }
+
+    @Test
+    fun `when a parent comes or goes, everything is sent again in this phone's name`() = runTest {
+        first.edit { it.copy(strictDns = true) }
+        val rules = first.copies().single()
+        val sent = first.sentToChild().size
+        first.book.sendAgain()
+        assertEquals("the same rules under the same number", listOf(rules), first.copies())
+        assertEquals("the child may have lost them with the phone that sent them", sent + 1, first.sentToChild().size)
+        assertEquals(1L, first.sentToChild().last().version)
+
+        val status = PhoneStatus(1, 1, FilterState.ON, emptyList(), 50, "1")
+        first.phones.states.value = mapOf(child.id to PeerState(1, status, 1))
+        first.book.sendAgain()
+        assertEquals("the child has them", sent + 1, first.sentToChild().size)
+
+        second.receive(listOf(rules, rules), first)
+        assertEquals(1L, second.book.current(child.id).version)
     }
 
     @Test

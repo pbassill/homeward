@@ -34,6 +34,7 @@ fun FamilyScreen(navigator: Navigator) {
     val link by graph.link.state.collectAsStateWithLifecycle()
     val alerts by graph.alerts.alerts.collectAsStateWithLifecycle()
     val action = rememberAction()
+    val owner = rememberOwnerGate()
     var removing by remember { mutableStateOf<Peer?>(null) }
     var leaving by remember { mutableStateOf(false) }
     val info = family ?: return
@@ -43,6 +44,8 @@ fun FamilyScreen(navigator: Navigator) {
         Fact(stringResource(R.string.relay), info.relayUrl.removePrefix("https://"))
         action.error?.let { Notice(stringResource(textFor(it)), NoticeKind.PROBLEM) }
         if (action.busy) Notice(stringResource(R.string.working))
+        owner.Outcome()
+        FamilyChanges()
 
         SectionTitle(stringResource(R.string.this_phone))
         Body(nameOf(info.self))
@@ -60,25 +63,27 @@ fun FamilyScreen(navigator: Navigator) {
     removing?.let { peer ->
         val text = stringResource(R.string.remove_text)
         val inSos = alerts.any { it.isActive && it.child == peer.id }
+        val title = stringResource(R.string.remove_title, nameOf(peer))
         ConfirmDialog(
-            stringResource(R.string.remove_title, nameOf(peer)),
+            title,
             if (inSos) stringResource(R.string.remove_sos_text) + "\n\n" + text else text,
             stringResource(R.string.remove),
             onConfirm = {
                 removing = null
-                action.run { graph.family.remove(peer.id) }
+                owner.ask(title) { action.run { graph.family.remove(peer.id) } }
             },
             onDismiss = { removing = null },
         )
     }
     if (leaving) {
+        val title = stringResource(R.string.leave_title)
         ConfirmDialog(
-            stringResource(R.string.leave_title),
+            title,
             stringResource(if (info.parents.size == 1) R.string.leave_last_text else R.string.leave_text),
             stringResource(R.string.leave),
             onConfirm = {
                 leaving = false
-                action.run { graph.pairing.leave() }
+                owner.ask(title) { action.run { graph.pairing.leave() } }
             },
             onDismiss = { leaving = false },
         )

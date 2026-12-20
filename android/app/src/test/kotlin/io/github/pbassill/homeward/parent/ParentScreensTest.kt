@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -150,6 +151,30 @@ class ParentScreensTest {
         val rules = sentTo(child).last()
         assertEquals(Triple(6L, true, listOf("news")), Triple(rules.version, rules.strictDns, rules.categories))
         assertEquals(0, count("Parent 2 has saved newer rules"))
+    }
+
+    @Test
+    fun `an overruled change is on the home screen too`() {
+        val child = children[0].id
+        runBlocking { book.save(child, book.current(child), book.current(child).copy(strictDns = true)) }
+        fromOtherParent(child, Policy(5, now, categories = listOf("news")))
+        show { HomeScreen(Nav()) }
+        assertEquals(1, count("Child 1: Parent 2 has saved newer rules"))
+    }
+
+    @Test
+    fun `rules that have not arrived cannot be changed until the parent chooses to`() {
+        val child = children[0]
+        val status = PhoneStatus(now, 7, FilterState.ON, emptyList(), 64, "1")
+        graph.peerStates.states.value = mapOf(child.id to PeerState(now, status, now))
+        show { InternetScreen(Nav()) }
+        assertEquals(1, count(text(R.string.parent_rules_behind, "Child 1")))
+        assertEquals(0, count(text(R.string.parent_off_until_button)))
+        press(text(R.string.parent_rules_start_over))
+        compose.onAllNodesWithText(text(R.string.parent_rules_start_over)).onLast().performClick()
+        compose.waitForIdle()
+        assertEquals(0, count(text(R.string.parent_rules_behind, "Child 1")))
+        assertEquals(1, count(text(R.string.parent_off_until_button)))
     }
 
     @Test

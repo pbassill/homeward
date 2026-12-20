@@ -14,6 +14,10 @@ import io.github.pbassill.homeward.core.protocol.Address
 import io.github.pbassill.homeward.core.protocol.Payload
 import io.github.pbassill.homeward.core.web.SiteCategories
 import io.github.pbassill.homeward.core.web.WebAllowListBuilder
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -56,6 +60,9 @@ sealed interface SaveResult {
     data class Conflict(val sections: Set<Section>, val by: String) : SaveResult
     data class Invalid(val problem: RulesProblem) : SaveResult
 
+    /** The child's phone has newer rules than this one knows, so a save would undo them unseen. Nothing was sent. */
+    data object NotArrived : SaveResult
+
     /** Nothing was sent. */
     data object Failed : SaveResult
 }
@@ -76,11 +83,25 @@ class PolicyBook(
     )
     private val lock = Mutex()
 
-    /** By child device id. A child with no entry has never been given rules. */
+    /** Rules that a parent has chosen to replace without having seen them, by child. */
+    private val givenUp = MutableStateFlow(emptyMap<String, Long>())
+
+    /** By child device id. A child with no entry has not been given rules that this phone knows of. */
     val rules get() = store.value
     val ready get() = store.ready
 
     fun current(child: String): Policy = rules.value[child]?.current ?: BLANK
+
+    /** Children whose phones have newer rules than this one knows. */
+    val behind: Flow<Set<String>> = combine(store.value, phones.states, givenUp) { _, states, _ -> states.keys.filterTo(HashSet(), ::isBehind) }
+
+    fun isBehind(child: String): Boolean = applied(child) > maxOf(current(child).version, givenUp.value[child] ?: 0)
+
+    /** The parent would rather go on from what this phone knows than wait for the rules in force. */
+    suspend fun startOver(child: String): Boolean = lock.withLock {
+        givenUp.update { it + (child to applied(child)) }
+        !isBehind(child)
+    }
 
     /**
      * Saves what a screen changed from [base] to [edited]. Anything the other parent changed meanwhile is
@@ -88,6 +109,7 @@ class PolicyBook(
      */
     suspend fun save(child: String, base: Policy, edited: Policy, replace: Boolean = false): SaveResult = lock.withLock {
         if (!store.ready.value) return SaveResult.Failed
+        if (isBehind(child)) return SaveResult.NotArrived
         val known = rules.value[child]
         val current = current(child)
         val merge = PolicyMerge.merge(base, edited, current)
@@ -104,6 +126,7 @@ class PolicyBook(
     /** Puts back everything of mine that newer rules left out. */
     suspend fun putBack(child: String): SaveResult = lock.withLock {
         val known = rules.value[child] ?: return SaveResult.Failed
+        if (isBehind(child)) return SaveResult.NotArrived
         val merged = known.edits.fold(known.current) { now, edit -> PolicyMerge.merge(edit.base, edit.mine, now).policy }
         problemIn(merged)?.let { return SaveResult.Invalid(it) }
         send(child, merged)
@@ -134,6 +157,18 @@ class PolicyBook(
     suspend fun shareAgain() = lock.withLock {
         for ((child, known) in rules.value.filterValues { it.unshared }) {
             if (share(child, known.current)) change(child) { it?.copy(unshared = false) }
+        }
+    }
+
+    /**
+     * Everything again in this phone's name, under the same version. A parent who has just joined has none of it, and
+     * the relay and every phone drop what came from a parent who has left. Throws if something could not be queued.
+     */
+    suspend fun sendAgain() = lock.withLock {
+        val children = family.info.value?.children.orEmpty().mapTo(HashSet()) { it.id }
+        for ((child, known) in rules.value.filterKeys { it in children }) {
+            link.send(Payload.PolicyCopy(child, known.current), Address.PARENTS)
+            if (applied(child) < known.current.version) link.send(Payload.SetPolicy(known.current), child)
         }
     }
 
@@ -192,10 +227,11 @@ class PolicyBook(
     }
 
     /** Above anything the child's phone has applied, even if this phone has forgotten its own rules. */
-    private fun nextVersion(child: String): Long {
-        val applied = phones.states.value[child]?.status?.policyVersion?.takeIf { it in 0..HIGHEST_BELIEVABLE } ?: 0
-        return maxOf(current(child).version, applied) + 1
-    }
+    private fun nextVersion(child: String): Long = maxOf(current(child).version, applied(child)) + 1
+
+    /** What the child's phone says it has. */
+    private fun applied(child: String): Long =
+        phones.states.value[child]?.status?.policyVersion?.takeIf { it in 0..HIGHEST_BELIEVABLE } ?: 0
 
     private fun problemIn(policy: Policy): RulesProblem? = when {
         policy.schedules.size > Policy.MAX_SCHEDULES -> RulesProblem.TOO_MANY_TIMES

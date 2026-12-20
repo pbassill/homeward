@@ -22,7 +22,9 @@ object WeekPreview {
     fun of(policy: Policy, now: Long): List<DayPreview> {
         val zone = ZoneId.of(policy.tz)
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        val off = offBetween(PolicyClock(policy), startOf(today, zone), startOf(today.plusDays(DAYS), zone))
+        // A pause made this afternoon does not change what this morning was like.
+        val before = offBetween(PolicyClock(policy.copy(blockUntil = null, allowUntil = null)), startOf(today, zone), now)
+        val off = joined(before + offBetween(PolicyClock(policy), now, startOf(today.plusDays(DAYS), zone)))
         return (0 until DAYS).map { day(today.plusDays(it), zone, off) }
     }
 
@@ -34,6 +36,11 @@ object WeekPreview {
             if (!state.internetOn) add(at until until)
             at = until
         }
+    }
+
+    private fun joined(ranges: List<LongRange>): List<LongRange> = ranges.fold(emptyList()) { all, next ->
+        val last = all.lastOrNull()
+        if (last != null && last.last + 1 == next.first) all.dropLast(1) + listOf(last.first..next.last) else all + listOf(next)
     }
 
     private fun day(date: LocalDate, zone: ZoneId, off: List<LongRange>): DayPreview {

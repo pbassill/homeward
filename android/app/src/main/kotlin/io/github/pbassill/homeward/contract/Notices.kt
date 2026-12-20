@@ -7,6 +7,7 @@ package io.github.pbassill.homeward.contract
 object Notices {
     const val LINK = 1
     const val WAITING_FOR_UNLOCK = 2
+    const val FAMILY = 3
     val GUARD = 100..199
     val CHILD = 200..299
     val PARENT = 300..399

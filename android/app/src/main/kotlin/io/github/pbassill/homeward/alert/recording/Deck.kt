@@ -37,6 +37,12 @@ interface Deck {
 
     fun setPaused(paused: Boolean)
 
+    /** Android does not let this one be heard now, as during a call, so it stands still although nobody paused it. */
+    val silenced: Boolean
+
+    /** Asks to be heard again. Android does not always say when that is possible. */
+    fun tryAgain()
+
     fun clear()
 
     /** How many segments have been skipped because the phone could not play them. */
@@ -50,6 +56,7 @@ interface Deck {
 class ExoDeck(context: Context, private val picture: Boolean, private val onShape: (Float) -> Unit = {}) : Deck, Player.Listener {
     private val player = ExoPlayer.Builder(context).build()
     private var items = listOf<MediaItem>()
+    private var paused = false
     override var skipped = 0
         private set
 
@@ -89,7 +96,17 @@ class ExoDeck(context: Context, private val picture: Boolean, private val onShap
     override fun seek(position: Long) = player.seekTo(position)
 
     override fun setPaused(paused: Boolean) {
+        this.paused = paused
         player.playWhenReady = !paused
+    }
+
+    /** The player either says that it is held back, or turns its own wish to play off. */
+    override val silenced: Boolean
+        get() = !isOver && !paused &&
+            (!player.playWhenReady || player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE)
+
+    override fun tryAgain() {
+        if (!paused) player.playWhenReady = true
     }
 
     override fun clear() {

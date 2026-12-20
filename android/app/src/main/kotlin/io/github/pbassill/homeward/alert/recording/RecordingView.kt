@@ -165,6 +165,11 @@ private fun Status(state: RecordingState, isLive: Boolean) {
         Notice(pluralStringResource(R.plurals.alert_segments_unplayable, state.unplayable, state.unplayable), NoticeKind.PROBLEM)
     }
     val moment = state.moment
+    if (state.silenced) {
+        Notice(stringResource(R.string.alert_recording_silenced))
+        // Without a picture nothing moves, so nothing may look as though it did.
+        if (!state.hasPicture && !state.paused) return
+    }
     when {
         !state.started -> Unit
         state.paused -> Body(stringResource(R.string.alert_recording_paused))

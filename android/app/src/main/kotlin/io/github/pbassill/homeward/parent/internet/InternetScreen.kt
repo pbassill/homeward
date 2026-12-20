@@ -15,7 +15,7 @@ import io.github.pbassill.homeward.core.policy.Policy
 import io.github.pbassill.homeward.parent.ChildSummary
 import io.github.pbassill.homeward.parent.Choice
 import io.github.pbassill.homeward.parent.Routes
-import io.github.pbassill.homeward.parent.Times
+import io.github.pbassill.homeward.parent.timeIn
 import io.github.pbassill.homeward.parent.childrenOfFamily
 import io.github.pbassill.homeward.parent.internetText
 import io.github.pbassill.homeward.parent.parentParts
@@ -39,6 +39,7 @@ fun InternetScreen(navigator: Navigator) {
     val children = childrenOfFamily()
     val rules by parts.policies.rules.collectAsStateWithLifecycle()
     val ready by parts.policies.ready.collectAsStateWithLifecycle()
+    val behind by parts.policies.behind.collectAsStateWithLifecycle(emptySet())
     val now by rememberNow(everyMillis = 10_000)
     var only by rememberSaveable { mutableStateOf<String?>(null) }
     val saver = rememberSaver()
@@ -58,8 +59,9 @@ fun InternetScreen(navigator: Navigator) {
                 only = it
             }
         }
-        chosen.forEach { child -> ChildRulesNow(child, rules[child.id], saver, now) }
+        chosen.forEach { child -> ChildRulesNow(child, rules[child.id], child.id in behind, saver, now) }
         SaveOutcome(saver, children)
+        if (chosen.any { it.id in behind }) return@Page
         QuickControls(chosen, chosen.map { rules[it.id]?.current ?: PolicyBook.BLANK }, saver, now)
 
         val ids = chosen.joinToString(",") { it.id }
@@ -72,13 +74,14 @@ fun InternetScreen(navigator: Navigator) {
 }
 
 @Composable
-private fun ChildRulesNow(child: Peer, rules: ChildRules?, saver: RulesSaver, now: Long) {
+private fun ChildRulesNow(child: Peer, rules: ChildRules?, isBehind: Boolean, saver: RulesSaver, now: Long) {
     val graph = LocalGraph.current
     val states by graph.peerStates.states.collectAsStateWithLifecycle()
     val family by graph.family.info.collectAsStateWithLifecycle()
     val state = states[child.id]
     SectionTitle(peerName(child))
     Fact(stringResource(R.string.parent_internet_now), internetText(ChildSummary.internet(rules?.current, state, now), rules?.current, now))
+    if (isBehind) return RulesBehind(child, saver)
     if (rules == null) {
         Notice(stringResource(R.string.parent_rules_none))
         return
@@ -116,8 +119,8 @@ private fun QuickControls(children: List<Peer>, policies: List<Policy>, saver: R
     Body(
         when {
             open.isEmpty() -> stringResource(R.string.parent_installs_closed)
-            open.size < policies.size -> stringResource(R.string.parent_installs_some, Times.at(open.max(), now, zone))
-            else -> stringResource(R.string.parent_installs_open, Times.at(open.max(), now, zone))
+            open.size < policies.size -> stringResource(R.string.parent_installs_some, timeIn(zone, open.max(), now))
+            else -> stringResource(R.string.parent_installs_open, timeIn(zone, open.max(), now))
         },
     )
     SecondaryButton(stringResource(R.string.parent_installs_allow), { asking = Asking.INSTALLS })

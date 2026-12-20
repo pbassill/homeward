@@ -52,10 +52,22 @@ object OsGrid {
 
     /** Returns null outside Great Britain, where a National Grid reference would mislead. */
     fun fromWgs84(lat: Double, lon: Double): GridPosition? {
-        if (lat !in 49.5..61.5 || lon !in -9.5..2.5 || isIreland(lat, lon)) return null
+        if (lat !in 49.5..61.5 || lon !in -9.5..2.5 || isIreland(lat, lon) || isAcrossTheChannel(lat, lon)) return null
         val (osLat, osLon) = toOsgb36(rad(lat), rad(lon))
         return project(osLat, osLon)
             .takeIf { it.easting >= 0 && it.easting < 700_000 && it.northing >= 0 && it.northing < 1_300_000 }
+    }
+
+    /** A line down the middle of the Channel and the Strait of Dover, as longitude and latitude, from west to east. */
+    private val channel = listOf(
+        -9.5 to 49.5, -5.5 to 49.8, -3.6 to 50.0, -2.4 to 50.2, -1.3 to 50.2, 0.0 to 50.35, 0.8 to 50.6, 1.2 to 50.9, 1.45 to 51.03,
+        1.8 to 51.1, 2.5 to 51.4,
+    )
+
+    /** France, Belgium and the Channel Islands. */
+    private fun isAcrossTheChannel(lat: Double, lon: Double): Boolean = channel.zipWithNext().any { (west, east) ->
+        lon in west.first..east.first &&
+            lat < west.second + (lon - west.first) / (east.first - west.first) * (east.second - west.second)
     }
 
     /** Roughly the island of Ireland, which has its own grid. The line runs between it, Kintyre and Galloway. */

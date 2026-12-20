@@ -8,9 +8,11 @@ import io.github.pbassill.homeward.alert.AlertHistoryScreen
 import io.github.pbassill.homeward.alert.recording.RecordingScreen
 import io.github.pbassill.homeward.contract.Feature
 import io.github.pbassill.homeward.contract.Graph
+import io.github.pbassill.homeward.contract.Incoming
 import io.github.pbassill.homeward.contract.PayloadHandler
 import io.github.pbassill.homeward.contract.Placement
 import io.github.pbassill.homeward.contract.Screen
+import io.github.pbassill.homeward.core.protocol.Payload
 import io.github.pbassill.homeward.core.protocol.PayloadType
 import io.github.pbassill.homeward.core.protocol.Role
 import io.github.pbassill.homeward.parent.internet.InternetScreen
@@ -45,8 +47,17 @@ object ParentFeature : Feature {
         return PayloadType.entries.filter { it.isSos }.associateWith { sos } + mapOf(
             PayloadType.BROADCAST to PayloadHandler { parts(graph).messageNotices.onMessage(it) },
             PayloadType.CHECKIN to PayloadHandler { parts(graph).messageNotices.onCheckIn(it) },
-            PayloadType.POLICY_COPY to PayloadHandler { parts(graph).policies.receive(it) },
+            PayloadType.POLICY_COPY to PayloadHandler { onRules(graph, it) },
         )
+    }
+
+    private suspend fun onRules(graph: Graph, incoming: Incoming) {
+        val policies = parts(graph).policies
+        val child = (incoming.payload as Payload.PolicyCopy).child
+        fun overruled() = policies.rules.value[child]?.overruled(graph.clock.now()).orEmpty()
+        val before = overruled()
+        policies.receive(incoming)
+        if ((overruled() - before).isNotEmpty()) parts(graph).messageNotices.onOverruled(incoming, child)
     }
 
     /** The siren watches the saved alerts from here on, whatever becomes of the handlers above. */
@@ -56,6 +67,9 @@ object ParentFeature : Feature {
     }
 
     override fun onUnlocked(context: Context, graph: Graph) {
+        // Also on a phone that is not in a family yet: it may become a parent's.
+        graph.scope.launch { ParentsChange(graph, parts(graph).policies).run() }
+        graph.scope.launch { SettledWarnings(graph, parts(graph).messageNotices::onSettled).run() }
         if (graph.family.info.value?.self?.role != Role.PARENT) return
         graph.scope.launch {
             try {

@@ -42,16 +42,19 @@ fun AddPhoneScreen(navigator: Navigator) {
     var role by rememberSaveable { mutableStateOf(Role.CHILD) }
     var name by rememberSaveable { mutableStateOf("") }
     var attempt by remember { mutableStateOf<Int?>(null) }
+    val owner = rememberOwnerGate()
+    val title = stringResource(R.string.add_phone_title)
     Page(stringResource(R.string.add_phone_title)) {
         val current = attempt
         if (current == null) {
             RoleChoice(role) { role = it }
             if (role == Role.CHILD) Body(stringResource(R.string.add_phone_child_first))
             Field(stringResource(R.string.add_phone_name), name, { name = it }, KeyboardType.Text)
-            PrimaryButton(stringResource(R.string.add_phone_show), { attempt = 0 }, enabled = name.isNotBlank())
+            PrimaryButton(stringResource(R.string.add_phone_show), { owner.ask(title) { attempt = 0 } }, enabled = name.isNotBlank())
         } else {
-            OneAttempt(current, role, name, onAgain = { attempt = current + 1 }, onDone = navigator::back)
+            OneAttempt(current, role, name, onAgain = { owner.ask(title) { attempt = current + 1 } }, onDone = navigator::back)
         }
+        owner.Outcome()
     }
 }
 

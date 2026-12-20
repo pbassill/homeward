@@ -49,9 +49,17 @@ class OsGridTest {
         val elsewhere = mapOf(
             "Dublin" to (53.35 to -6.26), "Belfast" to (54.60 to -5.93), "Paris" to (48.86 to 2.35), "New York" to (40.7 to -74.0),
             "nonsense" to (Double.NaN to 0.0),
+            "Calais" to (50.95 to 1.86), "Cap Gris-Nez" to (50.87 to 1.58), "Dunkirk" to (51.03 to 2.37), "Boulogne" to (50.73 to 1.61),
+            "Le Touquet" to (50.52 to 1.59), "Dieppe" to (49.92 to 1.08), "Cherbourg" to (49.64 to -1.62), "Alderney" to (49.71 to -2.20),
         )
         elsewhere.forEach { (name, at) -> assertNull(name, OsGrid.fromWgs84(at.first, at.second)) }
-        val near = mapOf("Campbeltown" to (55.42 to -5.60), "Islay" to (55.63 to -6.19), "Stranraer" to (54.90 to -5.03), "St Davids" to (51.88 to -5.27), "Scilly" to (49.92 to -6.30))
+        val near = mapOf(
+            "Campbeltown" to (55.42 to -5.60), "Islay" to (55.63 to -6.19), "Stranraer" to (54.90 to -5.03), "St Davids" to (51.88 to -5.27),
+            "Scilly" to (49.92 to -6.30), "Dover" to (51.13 to 1.31), "St Margaret's Bay" to (51.15 to 1.39), "Deal" to (51.22 to 1.40),
+            "Ramsgate" to (51.33 to 1.42), "Folkestone" to (51.08 to 1.18), "Dungeness" to (50.91 to 0.97), "Hastings" to (50.85 to 0.57),
+            "Beachy Head" to (50.735 to 0.25), "Selsey" to (50.72 to -0.79), "St Catherine's Point" to (50.575 to -1.30),
+            "Portland Bill" to (50.51 to -2.46), "Start Point" to (50.22 to -3.64), "the Lizard" to (49.96 to -5.20), "Lowestoft" to (52.48 to 1.76),
+        )
         near.forEach { (name, at) -> assertTrue(name, OsGrid.fromWgs84(at.first, at.second) != null) }
     }
 }

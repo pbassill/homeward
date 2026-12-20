@@ -21,6 +21,7 @@ Homeward gives it to itself on a child's phone, and **parent** means that somebo
 | `android.permission.USE_EXACT_ALARM` | both | install | To notice a dead connection while the phone sleeps, and to switch the internet at the right minute |
 | `android.permission.WAKE_LOCK` | both | install | To finish handling a message, a change of rules, a siren or an SOS before the phone sleeps again |
 | `android.permission.CAMERA` | both | Device Owner, parent | To scan the pairing code, and to record video during an SOS |
+| `android.permission.USE_BIOMETRIC` | parent | install | Android's question for the phone's PIN, before a phone is added or removed, belongs to this permission. Homeward asks for the PIN only, never for a fingerprint |
 | `android.permission.RECORD_AUDIO` | child | Device Owner | To record sound during an SOS. Nothing else uses it, and no message can start it |
 | `android.permission.ACCESS_FINE_LOCATION` | child | Device Owner | To show parents where the child is |
 | `android.permission.ACCESS_COARSE_LOCATION` | child | Device Owner | Android demands it beside the precise one |

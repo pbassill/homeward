@@ -107,6 +107,13 @@
     <string name="parent_channel_messages">Messages from the other parent</string>
     <string name="parent_channel_urgent">Urgent messages from the other parent</string>
     <string name="parent_channel_checkins">A child pressed I\'m OK</string>
+    <string name="parent_channel_changes">Changes to rules and to the children\'s phones</string>
+    <string name="parent_notice_overruled">Some of your changes are not in force</string>
+    <string name="parent_notice_overruled_text">%1$s saved newer rules for %2$s without them. Open this to put them back.</string>
+    <string name="parent_notice_code">A recovery code was saved on %1$s\'s phone</string>
+    <string name="parent_notice_code_text">Whoever has that code can take Homeward off the phone. If neither of you made it, make a new one there now: the old one then stops working.</string>
+    <string name="parent_notice_browser">The websites were confirmed on %1$s\'s phone</string>
+    <string name="parent_notice_browser_text">Somebody there said that the browser obeys your list. If neither of you did, check it yourself on that phone.</string>
     <string name="parent_notice_message">Message from %1$s</string>
     <string name="parent_notice_urgent">Urgent message from %1$s</string>
     <string name="parent_notice_checkin">%1$s is OK</string>
@@ -162,8 +169,12 @@
     <string name="parent_clash_text">Nothing has been sent for them yet. Use your version, or keep theirs?</string>
     <string name="parent_clash_mine">Use mine</string>
     <string name="parent_overruled">%1$s has saved newer rules without some of your changes: %2$s.</string>
+    <string name="parent_overruled_for">%1$s: %2$s has saved newer rules without some of your changes: %3$s.</string>
     <string name="parent_overruled_back">Put my changes back</string>
     <string name="parent_overruled_keep">Keep the newer rules</string>
+    <string name="parent_rules_behind">%1$s\'s phone has newer rules than this phone knows. They have not arrived here yet, so you cannot change them from here. They come from the other parent\'s phone, when it is connected.</string>
+    <string name="parent_rules_start_over">Go on without them</string>
+    <string name="parent_rules_start_over_text">Only do this if they will never arrive, because no other parent\'s phone has them any more. Your next change then replaces all the rules on %1$s\'s phone with the ones shown here, which may be none at all: no times and no websites.</string>
     <string name="parent_section_pause">off until or on until</string>
     <string name="parent_section_times">the weekly times</string>
     <string name="parent_section_categories">kinds of website</string>
@@ -183,6 +194,7 @@
     </plurals>
     <string name="parent_until_time">Choose a time</string>
     <string name="parent_until_value">Until %1$s</string>
+    <string name="parent_time_both">%1$s in %2$s, %3$s here</string>
     <string name="parent_until_confirm">Do it</string>
     <string name="parent_time_title">Choose a time</string>
     <string name="parent_time_set">Set</string>
@@ -441,6 +453,7 @@
     <string name="alert_recording_moment">Playing what was recorded at %1$s</string>
     <string name="alert_recording_paused">Paused</string>
     <string name="alert_recording_waiting">Waiting for the next recording to arrive…</string>
+    <string name="alert_recording_silenced">Sound is off during your call. The picture goes on without it.</string>
     <string name="alert_recording_finished">That is the end of what has arrived.</string>
     <string name="alert_no_picture">No picture for this moment. The sound goes on if there is any.</string>
     <string name="alert_play_live">Play live</string>

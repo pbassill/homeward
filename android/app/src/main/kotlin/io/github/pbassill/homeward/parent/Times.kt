@@ -27,6 +27,14 @@ object Times {
         return (if (then.toLocalDate() == today) time else dayAndTime).format(then)
     }
 
+    /** "20:00". Where the rules count in another time zone than this phone, "21:00 in Paris, 20:00 here". */
+    fun inZone(resources: Resources, millis: Long, now: Long, zone: ZoneId, here: ZoneId = ZoneId.systemDefault()): String {
+        val then = Instant.ofEpochMilli(millis)
+        if (zone.rules.getOffset(then) == here.rules.getOffset(then)) return at(millis, now, here)
+        val place = zone.id.substringAfterLast('/').replace('_', ' ')
+        return resources.getString(R.string.parent_time_both, at(millis, now, zone), place, at(millis, now, here))
+    }
+
     /** "20:00:05" today, otherwise with the day as well: a time alone would look like today's. */
     fun exactly(millis: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val then = Instant.ofEpochMilli(millis).atZone(zone)
@@ -64,3 +72,7 @@ fun rememberNow(everyMillis: Long = 1_000): State<Long> {
 
 @Composable
 fun agoText(millis: Long, now: Long): String = Times.ago(LocalResources.current, millis, now)
+
+/** A time from a child's rules, in their own [zone], and here as well if that is another time. */
+@Composable
+fun timeIn(zone: ZoneId, millis: Long, now: Long): String = Times.inZone(LocalResources.current, millis, now, zone)

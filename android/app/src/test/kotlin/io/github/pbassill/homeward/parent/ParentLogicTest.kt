@@ -29,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
@@ -117,6 +118,15 @@ class ParentLogicTest {
         assertTrue(ago(-600_000).contains("clock is wrong"))
         assertEquals("08:53", Times.at(1_760_000_000_000, 1_760_000_000_000, ZoneOffset.UTC))
         assertEquals("Thu 9 Oct, 08:53", Times.at(1_760_000_000_000, 1_760_100_000_000, ZoneOffset.UTC))
+    }
+
+    @Test
+    fun `a time in another zone is given in both`() {
+        val noon = 1_760_000_000_000
+        fun said(zone: String, here: String) = Times.inZone(context.resources, noon, noon, ZoneId.of(zone), ZoneId.of(here))
+        assertEquals("09:53 in London, 10:53 here", said("Europe/London", "Europe/Paris"))
+        assertEquals("01:53 in Los Angeles, 09:53 here", said("America/Los_Angeles", "Europe/London"))
+        assertEquals("the same time by another name", "09:53", said("Europe/London", "Europe/Dublin"))
     }
 
     @Test

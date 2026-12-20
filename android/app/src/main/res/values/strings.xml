@@ -77,6 +77,16 @@
     <string name="remove">Remove</string>
     <string name="remove_title">Remove %1$s?</string>
     <string name="remove_text">It will stop sending and receiving. This does not undo the controls on a child\'s phone: do that on the phone itself, with the recovery code.\n\nIts SOS recordings can no longer be opened, because only a phone in the family can prove that they are its own. Save any you need first.\n\nIf the phone was lost or stolen, its thief may know your family\'s key. To be safe, set up a new family and pair every phone again.</string>
+    <string name="owner_no_lock">Set a screen lock on this phone first, in Settings. Without one, anyone who picks the phone up could change the family.</string>
+    <string name="owner_refused">Nothing was changed, because the phone\'s PIN was not entered.</string>
+    <string name="family_change_channel">Phones that join or leave the family</string>
+    <string name="family_change_title">Your family has changed</string>
+    <string name="family_change_parent">%1$s was added as a parent by %2$s, at %3$s.</string>
+    <string name="family_change_child">%1$s was added as a child\'s phone by %2$s, at %3$s.</string>
+    <string name="family_change_removed">%1$s was removed by %2$s, at %3$s.</string>
+    <string name="family_change_advice">A parent\'s phone can see where the children are. If you do not know why this happened, remove that phone and ask the other parent.</string>
+    <string name="family_change_phones">See the phones</string>
+    <string name="family_change_seen">I have seen this</string>
     <string name="leave">Leave the family</string>
     <string name="leave_title">Leave the family?</string>
     <string name="remove_sos_text">An SOS from this phone is still going on. If you remove the phone now, nobody can end the SOS on it. End the SOS first.</string>

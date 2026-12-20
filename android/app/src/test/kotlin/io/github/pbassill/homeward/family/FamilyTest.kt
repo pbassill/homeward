@@ -306,12 +306,13 @@ class FamilyTest {
 
     @Test
     fun `a parent's phone that has restarted and is still locked sounds the siren for an SOS it cannot read`() = inFamily {
+        val id = parent2.id
         parent2.die()
         shadowOf(users).setUserUnlocked(false)
         parent2.start()
         parent2.graph.onStart(StartReason.BOOT_LOCKED)
         until("it is connected before the unlock") { parent2.graph.link.state.value == LinkState.Connected }
-        assertTrue(parent1.graph.link.awaitAccepted(parent1.graph.messages.send("Milk?", urgent = false, to = Address.ALL).id, 10_000))
+        assertTrue(parent1.graph.link.awaitAccepted(parent1.graph.messages.send("Milk?", urgent = false, to = id).id, 10_000))
         until("a message waits") { parent2.sealed().isNotEmpty() }
         letTimePass()
         assertFalse("only a child's phone can send an SOS", parent2.siren.sounding)
@@ -390,6 +391,33 @@ class FamilyTest {
         until("it has stopped") { childSos == null && child.hardware.inUse == 0 }
         until("the parents know") { parents.all { it.alert?.stopping == Stopping.CONFIRMED && !it.siren.sounding } }
         assertEquals(child.id, parent1.alert?.endedBy)
+    }
+
+    @Test
+    fun `a parent's phone that replaces a lost one gets the rules, and nobody undoes them`() = inFamily {
+        val mine = parent1.parts.policies
+        assertTrue(parent2.parts.policies.let { it.save(child.id, it.current(child.id), it.current(child.id).copy(allowDomains = listOf("example.org"))) } is SaveResult.Saved)
+        val guard = child.graph.guard as GuardController
+        until("the rules are in force, and the other parent has them") {
+            guard.health.value.policyVersion == 1L && mine.current(child.id).version == 1L
+        }
+        val lost = parent2.id
+        parent1.graph.family.remove(lost)
+        until("it has gone") { parent1.graph.family.info.value?.parents?.size == 1 }
+        parent2.die()
+
+        parent2 = Phone(app, folder.newFolder()).also { it.start() }
+        add(parent2, Role.PARENT, "Parent 2")
+        until("the new phone has the rules in force") { parent2.parts.policies.current(child.id).version == 1L }
+        assertEquals(listOf("example.org"), parent2.parts.policies.current(child.id).allowDomains)
+        until("the child's phone hears of the new parent") {
+            child.graph.family.info.value?.changes?.any { it.added && it.phone.id == parent2.id && it.by.id == parent1.id } == true
+        }
+
+        val theirs = parent2.parts.policies
+        assertTrue(theirs.save(child.id, theirs.current(child.id), theirs.current(child.id).copy(strictDns = true)) is SaveResult.Saved)
+        until("its change is in force") { guard.health.value.policyVersion == 2L }
+        assertEquals("with what was there before", listOf("example.org"), allowedSites())
     }
 
     @Test

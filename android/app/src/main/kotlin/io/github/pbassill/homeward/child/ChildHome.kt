@@ -13,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,8 @@ import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.contract.LinkState
 import io.github.pbassill.homeward.contract.Message
 import io.github.pbassill.homeward.contract.Navigator
+import io.github.pbassill.homeward.pairing.FamilyChanges
+import io.github.pbassill.homeward.pairing.changesToShow
 import io.github.pbassill.homeward.sos.PracticeRunning
 import io.github.pbassill.homeward.sos.Sos
 import io.github.pbassill.homeward.sos.SosActivity
@@ -74,6 +77,10 @@ fun ChildHome(navigator: Navigator) {
         if (messages.any { it.seenHere }) {
             TextButton({ navigator.open(ChildFeature.MESSAGES) }) { Text(stringResource(R.string.child_old_messages)) }
         }
+        // It neither comes nor goes during an SOS, when nothing here may change.
+        var tellsChanges by remember { mutableStateOf(false) }
+        LaunchedEffect(sos, family) { if (sos == null) tellsChanges = family?.changesToShow().orEmpty().isNotEmpty() }
+        if (tellsChanges) FamilyChanges()
         TextButton({ context.startActivity(SosActivity.intent(context, drill = true)) }) {
             Text(stringResource(R.string.child_practise))
         }

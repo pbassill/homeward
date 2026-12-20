@@ -19,7 +19,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.parent.Choice
-import io.github.pbassill.homeward.parent.Times
+import io.github.pbassill.homeward.parent.timeIn
 import io.github.pbassill.homeward.ui.Body
 import io.github.pbassill.homeward.ui.LocalGraph
 import java.time.Instant
@@ -72,7 +72,7 @@ fun UntilDialog(title: String, zone: ZoneId, onChoose: (Long) -> Unit, onDismiss
                         until = clock.now() + minutes * MINUTE
                     }
                 }
-                until?.let { Body(stringResource(R.string.parent_until_value, Times.at(it, clock.now(), zone))) }
+                until?.let { Body(stringResource(R.string.parent_until_value, timeIn(zone, it, clock.now()))) }
             }
         },
         confirmButton = {

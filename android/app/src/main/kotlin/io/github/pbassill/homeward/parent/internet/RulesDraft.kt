@@ -64,6 +64,10 @@ class RulesSaver(private val book: PolicyBook, private val scope: CoroutineScope
         }
     }
 
+    fun startOver(child: String) {
+        scope.launch { book.startOver(child) }
+    }
+
     fun putBack(child: String) {
         scope.launch { results = mapOf(child to book.putBack(child)) }
     }
@@ -84,6 +88,26 @@ fun rememberSaver(): RulesSaver {
     return remember(parts) { RulesSaver(parts.policies, parts.graph.scope) }
 }
 
+/** The rules in force have not reached this phone. Saving now would undo them, so the parent has to choose that. */
+@Composable
+fun RulesBehind(child: Peer, saver: RulesSaver) {
+    var asking by remember(child.id) { mutableStateOf(false) }
+    val name = peerName(child)
+    Notice(stringResource(R.string.parent_rules_behind, name), NoticeKind.PROBLEM)
+    SecondaryButton(stringResource(R.string.parent_rules_start_over), { asking = true }, danger = true)
+    if (asking) {
+        ConfirmDialog(
+            stringResource(R.string.parent_rules_start_over), stringResource(R.string.parent_rules_start_over_text, name),
+            stringResource(R.string.parent_rules_start_over),
+            onConfirm = {
+                asking = false
+                saver.startOver(child.id)
+            },
+            onDismiss = { asking = false },
+        )
+    }
+}
+
 /** Says what became of a save, and asks when both parents changed the same thing. */
 @Composable
 fun SaveOutcome(saver: RulesSaver, children: List<Peer>, onKeepTheirs: () -> Unit = {}) {
@@ -98,6 +122,7 @@ fun SaveOutcome(saver: RulesSaver, children: List<Peer>, onKeepTheirs: () -> Uni
                 }
             is SaveResult.Invalid -> Notice(stringResource(textFor(result.problem)), NoticeKind.PROBLEM)
             SaveResult.Failed -> Notice(stringResource(R.string.parent_rules_failed, name), NoticeKind.PROBLEM)
+            SaveResult.NotArrived -> Notice(stringResource(R.string.parent_rules_behind, name), NoticeKind.PROBLEM)
             is SaveResult.Conflict -> Unit
         }
     }
@@ -182,6 +207,8 @@ fun EditRules(argument: String?, name: String, copy: (into: Policy, from: Policy
     }
 
     val saver = rememberSaver()
+    val behind by parts.policies.behind.collectAsStateWithLifecycle(emptySet())
+    children.filter { it.id in behind }.forEach { RulesBehind(it, saver) }
     val rules by parts.policies.rules.collectAsStateWithLifecycle()
     // Nothing has been typed yet, so show the newest rules, including any that the other parent has just saved.
     LaunchedEffect(rules) { if (!draft.isChanged) startAgain() }
@@ -194,7 +221,7 @@ fun EditRules(argument: String?, name: String, copy: (into: Policy, from: Policy
     val screen = DraftScreen(draft, children, saver, copy)
     PrimaryButton(
         stringResource(R.string.parent_rules_save), { screen.save(::startAgain) },
-        enabled = draft.isChanged || different, busy = saver.busy,
+        enabled = (draft.isChanged || different) && children.none { it.id in behind }, busy = saver.busy,
     )
     if (draft.isChanged) SecondaryButton(stringResource(R.string.parent_rules_discard), ::startAgain)
     SaveOutcome(saver, children, onKeepTheirs = ::startAgain)

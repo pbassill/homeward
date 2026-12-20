@@ -19,6 +19,7 @@ import kotlin.math.abs
  * @property unplayable segments that arrived but could not be opened or played.
  * @property moment when what is playing was recorded, on the child's clock.
  * @property newest when the newest segment was recorded.
+ * @property silenced Android does not let the sound be heard now, as during a call. The picture goes on alone.
  * @property trouble why the list could not be fetched just now, or null.
  */
 data class RecordingState(
@@ -31,6 +32,7 @@ data class RecordingState(
     val moment: Long? = null,
     val hasPicture: Boolean = false,
     val newest: Long? = null,
+    val silenced: Boolean = false,
     val trouble: LinkException.Reason? = null,
 )
 
@@ -57,6 +59,12 @@ class RecordingPlayer(
     private var next: MediaItem? = null
     private var lost = 0
     private var lastSeek = 0L
+    private var fromNewest = false
+
+    /** Where the picture has got to by itself, and since when, while the sound may not be heard. */
+    private var alone: Alone? = null
+
+    private class Alone(val moment: Long, val since: Long)
 
     private val current = MutableStateFlow(RecordingState())
     val state = current.asStateFlow()
@@ -78,9 +86,15 @@ class RecordingPlayer(
     }
 
     /** From the newest segment, and then each new one as it comes. */
-    fun playNewest() = playFrom(timeline.newest)
+    fun playNewest() {
+        fromNewest = true
+        playFrom(timeline.newest)
+    }
 
-    fun playFromStart() = playFrom(timeline.sound.firstOrNull())
+    fun playFromStart() {
+        fromNewest = false
+        playFrom(timeline.sound.firstOrNull())
+    }
 
     fun setPaused(paused: Boolean) {
         sound.setPaused(paused)
@@ -93,6 +107,7 @@ class RecordingPlayer(
         lost = 0
         sound.clear()
         picture.clear()
+        alone = null
         fed = null
         next = item
         setPaused(false)
@@ -115,19 +130,56 @@ class RecordingPlayer(
     }
 
     fun tick() {
+        var moment: Long? = null
         if (current.value.started) {
             feedSound()
-            followPicture()
+            moment = momentNow()
+            if (moment != null) followPicture(moment)
         }
-        val playing = sound.playing
         current.update {
             it.copy(
                 unplayable = lost + sound.skipped + picture.skipped,
-                moment = playing?.let { now -> now.item.startedAt + now.position },
-                hasPicture = playing != null && picture.playing != null,
+                moment = moment,
+                hasPicture = moment != null && picture.playing != null,
+                silenced = alone != null,
             )
         }
     }
+
+    /**
+     * The moment to show. Sound leads. But the parent may be talking to the police while watching, and Android stops the
+     * sound during a call, so then the picture goes on by this phone's clock.
+     */
+    private fun momentNow(): Long? {
+        val heard = sound.playing
+        val before = alone
+        if (current.value.paused) {
+            alone = before?.let { Alone(it.now(), clock.elapsed()) }
+            return alone?.moment ?: heard?.moment()
+        }
+        if (!sound.silenced) {
+            alone = null
+            if (before == null) return heard?.moment()
+            // What was said meanwhile can be heard again later. What happens now cannot wait.
+            if (fromNewest) playNewest()
+            return sound.playing?.moment()
+        }
+        if (clock.elapsed() - lastTry > TRY_MILLIS) {
+            lastTry = clock.elapsed()
+            sound.tryAgain()
+        }
+        val now = before ?: Alone(heard?.moment() ?: return null, clock.elapsed())
+        // At the end of what has arrived it waits for more, and does not run ahead.
+        val end = timeline.picture.lastOrNull()?.startedAt?.plus(Timeline.SEGMENT_MILLIS) ?: now.moment
+        alone = if (now.now() <= end) now else Alone(end, clock.elapsed())
+        return alone?.now()
+    }
+
+    private var lastTry = 0L
+
+    private fun Alone.now() = moment + clock.elapsed() - since
+
+    private fun Deck.Playing.moment() = item.startedAt + position
 
     private fun feedSound() {
         if (sound.left >= QUEUE) return
@@ -144,9 +196,7 @@ class RecordingPlayer(
         next = null
     }
 
-    private fun followPicture() {
-        val heard = sound.playing ?: return
-        val moment = heard.item.startedAt + heard.position
+    private fun followPicture(moment: Long) {
         val wanted = timeline.pictureAt(moment)
         if (wanted == null) {
             if (picture.playing != null) picture.clear()
@@ -154,6 +204,8 @@ class RecordingPlayer(
         }
         val offset = moment - wanted.startedAt
         val seen = picture.playing
+        // It has been shown to its end, and the next one has not come.
+        if (seen == null && moment >= timeline.endOf(wanted)) return
         if (seen?.item != wanted) {
             val content = cache.request(wanted)
             if (content is Content.Ready && mayMove()) picture.playNow(wanted, content.bytes, offset)
@@ -176,6 +228,7 @@ class RecordingPlayer(
         const val LIST_MILLIS = 3_000L
         private const val LIST_WHEN_OVER_MILLIS = 30_000L
         private const val QUEUE = 2
+        private const val TRY_MILLIS = 2_000L
         private const val DRIFT_MILLIS = 700L
         private const val SEEK_GAP_MILLIS = 1_000L
     }
