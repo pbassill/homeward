@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
 import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.contract.Alert
@@ -35,7 +36,8 @@ class AlertPhoneTest {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val family = FakeFamily.of(Role.PARENT)
     private val child = family.info.value!!.children[0]
-    private val notices = AlertNotices(context, family, FakeClock())
+    private val clock = FakeClock()
+    private val notices = AlertNotices(context, family, clock)
     private val alert = Alert(Ids.random(), child.id, 1_000, 1_000, locations = listOf(loc(2_000)))
 
     private fun shown(): Notification = manager.activeNotifications.single().notification
@@ -56,6 +58,38 @@ class AlertPhoneTest {
         assertTrue(context.getString(R.string.alert_dial) in notice.actionTitles())
         val channel = manager.getNotificationChannel(AlertNotices.CHANNEL)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
+    }
+
+    /** Whether the next call asks Android for the screen anew, which it does only for a notification that was not there. */
+    private fun asksAgain(after: Long, show: () -> Unit): Boolean {
+        clock.advance(after)
+        val before = manager.activeNotifications.single().notification
+        show()
+        return manager.activeNotifications.single().notification !== before
+    }
+
+    @Test
+    fun `while nobody has answered and the display is dark, it asks for the screen again`() {
+        val power = shadowOf(context.getSystemService(PowerManager::class.java))
+        val sealed = { notices.showSealed(insistent = false) }
+        val unseen = { notices.show(alert, acknowledged = false, insistent = false) }
+        for (show in listOf(unseen, sealed)) {
+            manager.cancelAll()
+            power.turnScreenOn(false)
+            show()
+            assertFalse("the first one has a moment to work", asksAgain(5_000, show))
+            assertTrue(asksAgain(15_000, show))
+            assertNotNull(shown().fullScreenIntent)
+            assertFalse("not at every look", asksAgain(5_000, show))
+            assertTrue(asksAgain(15_000, show))
+            power.turnScreenOn(true)
+            assertFalse("somebody can see it", asksAgain(60_000, show))
+        }
+        manager.cancelAll()
+        power.turnScreenOn(false)
+        val seen = { notices.show(alert, acknowledged = true, insistent = false) }
+        seen()
+        assertFalse("somebody has answered", asksAgain(60_000, seen))
     }
 
     @Test

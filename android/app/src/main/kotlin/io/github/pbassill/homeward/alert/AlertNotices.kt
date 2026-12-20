@@ -26,10 +26,11 @@ import kotlin.math.ceil
 /** The notification for an SOS, the screen it opens, and the wake lock while it sounds. */
 class AlertNotices(private val app: Context, private val family: Family, private val clock: Clock) : AlertOutput {
     private val manager = app.getSystemService(NotificationManager::class.java)
-    private val lock = app.getSystemService(PowerManager::class.java)
-        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "homeward:alert").apply { setReferenceCounted(false) }
+    private val power = app.getSystemService(PowerManager::class.java)
+    private val lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "homeward:alert").apply { setReferenceCounted(false) }
     private val shown = HashMap<String, String>()
     private val insisting = HashSet<String>()
+    private val askedForScreen = HashMap<String, Long>()
     private val quiet = DoNotDisturb(manager)
 
     init {
@@ -76,7 +77,8 @@ class AlertNotices(private val app: Context, private val family: Family, private
         // The place is added once nobody needs waking, so that it can be read out during a call.
         val place = if (acknowledged) placeText(alert) else null
         val content = "$title|$text|$place|$insistent"
-        if (shown[alert.key] == content && isShowing(alert.key)) return
+        val anew = !acknowledged && screenWasMissed(alert.key)
+        if (!anew && shown[alert.key] == content && isShowing(alert.key)) return
 
         val public = builder(title, text, alert, acknowledged).build()
         val builder = builder(title, listOfNotNull(text, place).joinToString("\n"), alert, acknowledged)
@@ -89,14 +91,29 @@ class AlertNotices(private val app: Context, private val family: Family, private
         if (insists) insisting += alert.key else insisting -= alert.key
         val notice = builder.build()
         if (insists) notice.flags = notice.flags or Notification.FLAG_INSISTENT
+        if (anew) manager.cancel(alert.key, ONGOING)
         manager.notify(alert.key, ONGOING, notice)
         shown[alert.key] = content
+    }
+
+    /**
+     * Android opens the screen of a notification once, when it first appears, and not at all if its own interface is
+     * just then starting again. So while nobody has answered and the display is dark, the notification is taken away
+     * and shown anew. Says whether it is time for that, and remembers when it was.
+     */
+    private fun screenWasMissed(key: String): Boolean {
+        val now = clock.elapsed()
+        val asked = askedForScreen[key]
+        if (asked != null && isShowing(key) && (power.isInteractive || now - asked < SCREEN_AGAIN_MILLIS)) return false
+        askedForScreen[key] = now
+        return asked != null
     }
 
     private var sealedShown: Boolean? = null
 
     override fun showSealed(insistent: Boolean) {
-        if (sealedShown == insistent && isShowing(SEALED)) return
+        val anew = screenWasMissed(SEALED)
+        if (!anew && sealedShown == insistent && isShowing(SEALED)) return
         val text = app.getString(R.string.alert_sealed_text)
         val open = PendingIntent.getActivity(
             app, SEALED.hashCode(), UnlockActivity.intent(app), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -116,6 +133,7 @@ class AlertNotices(private val app: Context, private val family: Family, private
             .setColor(SOS_COLOUR)
             .build()
         if (insistent) notice.flags = notice.flags or Notification.FLAG_INSISTENT
+        if (anew) manager.cancel(SEALED, ONGOING)
         manager.notify(SEALED, ONGOING, notice)
         sealedShown = insistent
     }
@@ -124,6 +142,7 @@ class AlertNotices(private val app: Context, private val family: Family, private
         if (sealedShown == null) return
         manager.cancel(SEALED, ONGOING)
         sealedShown = null
+        askedForScreen -= SEALED
     }
 
     private fun builder(title: String, text: String, alert: Alert, acknowledged: Boolean): Notification.Builder {
@@ -156,6 +175,7 @@ class AlertNotices(private val app: Context, private val family: Family, private
         manager.cancel(alert.key, ONGOING)
         shown -= alert.key
         insisting -= alert.key
+        askedForScreen -= alert.key
         if (byThisPhone) return
         val by = if (alert.endedBy == alert.child) {
             app.getString(R.string.alert_over_itself)
@@ -220,6 +240,7 @@ class AlertNotices(private val app: Context, private val family: Family, private
         val ONGOING = Notices.PARENT.first
         val OVER = ONGOING + 1
         private const val SEALED = "sealed"
+        private const val SCREEN_AGAIN_MILLIS = 20_000L
         private const val SEEN_GROUP = "alert-seen"
         private const val SOS_COLOUR = 0xFFB3261E.toInt()
         private const val DRILL_COLOUR = 0xFF1F4E79.toInt()
