@@ -62,10 +62,8 @@ class Sos(private val context: Context, private val graph: Graph, private val ha
     }
 
     companion object {
-        private var made: Pair<Graph, Sos>? = null
-
         /** One for each graph, and so one for each process. */
         fun of(context: Context, graph: Graph = context.graph, make: () -> Sos = { Sos(context.applicationContext, graph) }): Sos =
-            synchronized(this) { made?.takeIf { it.first === graph }?.second ?: make().also { made = graph to it } }
+            graph.shared.once(Sos::class.java, make)
     }
 }

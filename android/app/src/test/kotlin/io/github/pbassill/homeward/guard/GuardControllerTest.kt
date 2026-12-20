@@ -95,6 +95,8 @@ class GuardControllerTest {
 
     @Test
     fun `every protection that fails is reported by name`() = runTest {
+        // The board is also written by `location/`, which must be left to clear its own.
+        val sharedWithLocation = setOf(StatusProblem.LOCATION_OFF, StatusProblem.LOCATION_PERMISSION_MISSING)
         val expected = mapOf(
             Manifest.permission.ACCESS_FINE_LOCATION to StatusProblem.LOCATION_PERMISSION_MISSING,
             Manifest.permission.ACCESS_BACKGROUND_LOCATION to StatusProblem.BACKGROUND_LOCATION_PERMISSION_MISSING,
@@ -117,7 +119,8 @@ class GuardControllerTest {
             device.refusing.clear()
             device.refusing += step
             guard.recheck()
-            assertEquals(step, untilSetUp + problem, problems.current.value)
+            assertEquals(step, untilSetUp + problem, guard.health.value.problems)
+            assertEquals(step, untilSetUp + setOf(problem) - sharedWithLocation, problems.current.value)
         }
         device.refusing.clear()
         guard.recheck()

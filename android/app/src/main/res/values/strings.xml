@@ -75,9 +75,10 @@
     <string name="add_phone_again">Make a new code</string>
     <string name="remove">Remove</string>
     <string name="remove_title">Remove %1$s?</string>
-    <string name="remove_text">It will stop sending and receiving. This does not undo the controls on a child\'s phone: do that on the phone itself, with the recovery code.\n\nIf the phone was lost or stolen, its thief may know your family\'s key. To be safe, set up a new family and pair every phone again.</string>
+    <string name="remove_text">It will stop sending and receiving. This does not undo the controls on a child\'s phone: do that on the phone itself, with the recovery code.\n\nIts SOS recordings can no longer be opened, because only a phone in the family can prove that they are its own. Save any you need first.\n\nIf the phone was lost or stolen, its thief may know your family\'s key. To be safe, set up a new family and pair every phone again.</string>
     <string name="leave">Leave the family</string>
     <string name="leave_title">Leave the family?</string>
+    <string name="remove_sos_text">An SOS from this phone is still going on. If you remove the phone now, nobody can end the SOS on it. End the SOS first.</string>
     <string name="leave_text">This phone will forget its messages, alerts and keys, and will get no more alerts. Remove it on the other parent\'s phone as well.</string>
     <string name="leave_last_text">This is the only parent phone. If it leaves, nobody will receive an SOS, and nobody can change the rules on the children\'s phones. Add another parent first.</string>
 
@@ -91,7 +92,7 @@
     <string name="error_wrong_setup_token">The relay did not accept the setup token. Check it on the relay.</string>
     <string name="error_relay_refused">The relay refused. Check that it is up to date, then try again.</string>
     <string name="error_wrong_phone">A different phone answered, without having seen the code. It was not added. Make a new code and try again.</string>
-    <string name="error_bad_roster">The list of phones from the relay did not pass its check, so nothing was changed.</string>
+    <string name="error_bad_roster">The list of phones from the relay did not pass its check, so nothing was changed. If this phone is now in the family list on a parent\'s phone, remove it there, then show a new code. Only one parent should add phones at a time.</string>
     <string name="error_too_many_phones">The family already has as many phones as it can.</string>
     <string name="error_not_allowed">This phone cannot do that now.</string>
     <string name="error_bad_name">Choose a name of 1 to 40 characters.</string>

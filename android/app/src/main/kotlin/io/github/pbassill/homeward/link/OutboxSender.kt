@@ -13,6 +13,7 @@ class OutboxSender(
     private val nudges: Nudges,
     private val backoff: Backoff,
     private val urgent: () -> Boolean,
+    private val hasLeft: (deviceId: String) -> Boolean = { false },
     private val post: suspend (Envelope) -> Unit,
 ) {
     suspend fun run(): Nothing {
@@ -38,8 +39,10 @@ class OutboxSender(
         } catch (e: RelayException) {
             if (isWorthRetrying(e.status)) return backoff.next(hurry, e.retryAfterMillis)
             Logs.warn("the relay refused an envelope: ${e.status} ${e.code}")
-            // An SOS is never given up on, but one the relay dislikes must not hold up the rest.
-            if (lane == Lane.SOS) outbox.putOff(envelope.id, SOS_RETRY_MILLIS) else outbox.refused(envelope.id)
+            // The relay and our own verified roster agree that nobody is there to receive it.
+            val pointless = e.code == UNKNOWN_RECIPIENT && hasLeft(envelope.to)
+            // Otherwise an SOS is never given up on, but one the relay dislikes must not hold up the rest.
+            if (lane == Lane.SOS && !pointless) outbox.putOff(envelope.id, SOS_RETRY_MILLIS) else outbox.refused(envelope.id)
             return null
         }
         backoff.reset()
@@ -56,6 +59,7 @@ class OutboxSender(
 
     private companion object {
         const val SOS_RETRY_MILLIS = 5_000L
+        const val UNKNOWN_RECIPIENT = "unknown_recipient"
     }
 }
 

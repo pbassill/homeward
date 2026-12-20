@@ -68,6 +68,12 @@ android {
 
     testOptions.unitTests {
         isIncludeAndroidResources = true
+        // ManifestTest compares this with the manifest.
+        val reasons = rootProject.layout.projectDirectory.file("../docs/PERMISSIONS.md")
+        all { test ->
+            test.systemProperty("homeward.permissions", reasons.asFile.absolutePath)
+            test.inputs.file(reasons).withPropertyName("permissionReasons").withPathSensitivity(PathSensitivity.NONE)
+        }
         // So that plain JVM tests can log.
         isReturnDefaultValues = true
     }

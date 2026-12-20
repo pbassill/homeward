@@ -12,6 +12,7 @@ import io.github.pbassill.homeward.contract.Feature
 import io.github.pbassill.homeward.contract.Graph
 import io.github.pbassill.homeward.contract.PayloadHandler
 import io.github.pbassill.homeward.contract.Screen
+import io.github.pbassill.homeward.contract.Shared
 import io.github.pbassill.homeward.contract.StartReason
 import io.github.pbassill.homeward.contract.StoreArea
 import io.github.pbassill.homeward.core.protocol.PayloadType
@@ -57,6 +58,7 @@ import kotlinx.serialization.builtins.serializer
 import java.io.File
 import java.security.GeneralSecurityException
 import java.security.ProviderException
+import kotlin.math.abs
 
 /**
  * Makes and joins up everything the app shares. It must work in full before the first unlock after a
@@ -70,6 +72,7 @@ class AppGraph(private val app: Context, private val vault: KeyVault) : Graph {
     )
     override val clock = SystemClock
     override val problems = ProblemBoard()
+    override val shared = Shared()
     override val ownership = SystemOwnership(app)
 
     private val deviceDir = app.createDeviceProtectedStorageContext().filesDir
@@ -95,6 +98,7 @@ class AppGraph(private val app: Context, private val vault: KeyVault) : Graph {
         vault.signer,
         clock,
         ::RelayApi,
+        onClockSkew = { problems.set(StatusProblem.CLOCK_WRONG, abs(it) > MAX_SKEW_MILLIS) },
     )
     override val link = RelayLink(familyStore, outbox, engine, vault.signer, clock, problems)
     private val uploader = MediaUploader(familyStore, segments, vault.signer, vault, problems, clock, engine::connection)
@@ -234,5 +238,8 @@ class AppGraph(private val app: Context, private val vault: KeyVault) : Graph {
 
     private companion object {
         const val HANDLING_MILLIS = 60_000L
+
+        /** As in PROTOCOL 4.3: from here on, times are shown with the relay's beside them. */
+        const val MAX_SKEW_MILLIS = 2 * 60_000L
     }
 }

@@ -36,6 +36,8 @@ class LinkEngine(
     private val clock: Clock,
     private val newApi: (relayUrl: String) -> RelayApi,
     private val newBackoff: () -> Backoff = { Backoff() },
+    /** How far this phone's clock is ahead of the relay's, at each log-in. */
+    private val onClockSkew: (millis: Long) -> Unit = {},
 ) {
     private val rosterSync = RosterSync(family)
     private val nudges = Nudges()
@@ -112,13 +114,15 @@ class LinkEngine(
 
     private fun connect(identity: Identity): Connection {
         val api = newApi(identity.relayUrl)
-        return Connection(api, Sessions(api, identity.family, identity.device, signer, clock))
+        return Connection(api, Sessions(api, identity.family, identity.device, signer, clock, onClockSkew))
     }
 
     private fun sender(lane: Lane, connection: Connection) =
-        OutboxSender(outbox, lane, nudges, newBackoff(), { urgent }) { envelope ->
+        OutboxSender(outbox, lane, nudges, newBackoff(), { urgent }, ::hasLeft) { envelope ->
             signingAsIo { connection.sessions.with { connection.api.post(it, envelope) } }
         }
+
+    private fun hasLeft(deviceId: String): Boolean = family.identity.value?.roster?.let { it.device(deviceId) == null } ?: false
 
     private suspend fun holdStream(connection: Connection): Nothing {
         val backoff = newBackoff()

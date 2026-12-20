@@ -26,7 +26,8 @@ import java.util.concurrent.LinkedBlockingQueue
  * checks session signatures. The real relay has tests of its own.
  */
 class FakeRelay : Dispatcher(), AutoCloseable {
-    class Stored(val cursor: Long, val envelope: Envelope)
+    class Stored(val cursor: Long, val envelope: Envelope, val receivedAt: Long)
+    private class Segment(val index: Long, val startedAt: Long)
     private class Join(var state: String = "waiting", var request: JoinRequest? = null)
 
     private val server = MockWebServer()
@@ -38,7 +39,16 @@ class FakeRelay : Dispatcher(), AutoCloseable {
     var setupToken = "test-setup-token"
     var roster: SignedRoster? = null
     val envelopes = mutableListOf<Stored>()
+
+    /** Everything accepted from the phones, `live` envelopes included, in order. */
+    val posted = mutableListOf<Envelope>()
+
+    /** By `sosId/device/track/seq`. */
     val media = linkedMapOf<String, ByteArray>()
+    private val segments = mutableMapOf<String, Segment>()
+
+    /** The relay's own clock. */
+    var now: () -> Long = { RECEIVED_AT }
     val requests = mutableListOf<String>()
 
     /** Answers instead of the relay when it returns something. */
@@ -73,9 +83,13 @@ class FakeRelay : Dispatcher(), AutoCloseable {
     @Synchronized
     fun deliver(envelope: Envelope, cursor: Long = (envelopes.maxOfOrNull { it.cursor } ?: 0) + 1): Long {
         val live = envelope.retain == Retain.LIVE
-        if (!live) envelopes += Stored(cursor, envelope)
+        val at = now()
+        if (envelope.retain.startsWith("latest:")) {
+            envelopes.removeAll { it.envelope.from == envelope.from && it.envelope.to == envelope.to && it.envelope.retain == envelope.retain }
+        }
+        if (!live) envelopes += Stored(cursor, envelope, at)
         streams.filter { (device, _) -> isFor(envelope, device) }
-            .forEach { it.second.add(line(StreamLine("envelope", if (live) 0 else cursor, RECEIVED_AT, envelope))) }
+            .forEach { it.second.add(line(StreamLine("envelope", if (live) 0 else cursor, at, envelope))) }
         return cursor
     }
 
@@ -96,7 +110,7 @@ class FakeRelay : Dispatcher(), AutoCloseable {
             path == listOf("auth", "challenge") -> {
                 val challenge = Ids.random() + Ids.random()
                 challenges += challenge
-                json(ChallengeReply.serializer(), ChallengeReply(challenge, 0))
+                json(ChallengeReply.serializer(), ChallengeReply(challenge, now() + 60_000))
             }
             path == listOf("auth", "session") -> openSession(HomewardJson.decodeFromString(SessionRequest.serializer(), body))
             path == listOf("families") && token != setupToken -> refuse(401, "unauthorized")
@@ -125,10 +139,19 @@ class FakeRelay : Dispatcher(), AutoCloseable {
             path == listOf("envelopes") -> {
                 val envelope = HomewardJson.decodeFromString(Envelope.serializer(), body)
                 val known = envelopes.firstOrNull { it.envelope.id == envelope.id }
-                json(Accepted.serializer(), Accepted(known?.cursor ?: deliver(envelope), RECEIVED_AT), 202)
+                if (Ids.isValid(envelope.to) && devices().none { it.id == envelope.to }) return refuse(400, "unknown_recipient")
+                if (known == null) posted += envelope
+                json(Accepted.serializer(), Accepted(known?.cursor ?: deliver(envelope), known?.receivedAt ?: now()), 202)
             }
             path == listOf("stream") -> stream(device, checkNotNull(request.url.queryParameter("after")).toLong())
-            path[0] == "media" && request.method == "PUT" -> putMedia(path.drop(1), device, checkNotNull(request.body).toByteArray())
+            path[0] == "media" && request.method == "PUT" -> putMedia(path.drop(1), device, request)
+            path[0] == "media" && request.method == "DELETE" -> {
+                val from = request.url.queryParameter("device")
+                media.keys.removeAll { key -> key.split('/').let { if (from == null) it[0] == path[1] else it[1] == from } }
+                MockResponse(code = 204)
+            }
+            path == listOf("media") -> json(RecordingList.serializer(), RecordingList(recordingsAfter(request.after())))
+            path[0] == "media" && path.size == 2 -> json(MediaList.serializer(), MediaList(segmentsAfter(path[1], request.after())))
             path[0] == "media" && path.size == 5 -> {
                 val frame = media[path.drop(1).joinToString("/")] ?: return refuse(404, "not_found")
                 MockResponse.Builder().body(okio.Buffer().write(frame)).build()
@@ -164,17 +187,44 @@ class FakeRelay : Dispatcher(), AutoCloseable {
         return json(JoinRoster.serializer(), reply)
     }
 
+    private fun RecordedRequest.after() = checkNotNull(url.queryParameter("after")).toLong()
+
+    private fun segmentsAfter(sosId: String, after: Long): List<MediaEntry> = media.entries.mapNotNull { (key, frame) ->
+        val (sos, device, track, seq) = key.split('/')
+        val segment = segments[key]?.takeIf { sos == sosId && it.index > after }
+        segment?.let { MediaEntry(it.index, device, track, seq.toInt(), it.startedAt, frame.size.toLong()) }
+    }
+
+    private fun recordingsAfter(after: Long): List<RecordingEntry> = media.keys.groupBy { it.split('/').take(2) }
+        .map { (of, keys) ->
+            RecordingEntry(keys.minOf { segments.getValue(it).index }, of[0], of[1], keys.size, keys.sumOf { media.getValue(it).size.toLong() }, now())
+        }
+        .filter { it.index > after }
+
     private fun putRoster(next: SignedRoster): MockResponse {
         if (next == roster) return MockResponse(code = 204)
         if (versionOf(next) <= versionOf(checkNotNull(roster))) return refuse(409, "stale_roster")
+        val before = devices().map { it.id }
         roster = next
+        (before - devices().map { it.id }.toSet()).forEach(::forget)
         streams.forEach { it.second.add("""{"type":"roster"}""") }
         return MockResponse(code = 204)
     }
 
-    private fun putMedia(path: List<String>, device: String, frame: ByteArray): MockResponse {
+    /** A phone that leaves the family is cut off at once, and what it sent or was to receive goes too. */
+    private fun forget(device: String) {
+        sessions.values.removeAll { it == device }
+        streams.filter { it.first == device }.forEach { it.second.add(END) }
+        streams.removeAll { it.first == device }
+        envelopes.removeAll { it.envelope.from == device || it.envelope.to == device }
+    }
+
+    private fun putMedia(path: List<String>, device: String, request: RecordedRequest): MockResponse {
         val (sosId, track, seq) = path
-        val known = media.putIfAbsent("$sosId/$device/$track/$seq", frame)
+        val frame = checkNotNull(request.body).toByteArray()
+        val key = "$sosId/$device/$track/$seq"
+        val known = media.putIfAbsent(key, frame)
+        if (known == null) segments[key] = Segment(segments.size + 1L, checkNotNull(request.headers["X-Homeward-Started-At"]).toLong())
         return when {
             known == null -> MockResponse(code = 201)
             known.contentEquals(frame) -> MockResponse(code = 200)
@@ -186,7 +236,7 @@ class FakeRelay : Dispatcher(), AutoCloseable {
         val queue = LinkedBlockingQueue<String>()
         queue.add("""{"type":"roster"}""")
         envelopes.filter { it.cursor > after && isFor(it.envelope, device) }
-            .forEach { queue.add(line(StreamLine("envelope", it.cursor, RECEIVED_AT, it.envelope))) }
+            .forEach { queue.add(line(StreamLine("envelope", it.cursor, it.receivedAt, it.envelope))) }
         streams += device to queue
         val body = object : MockResponseBody {
             override val contentLength = -1L

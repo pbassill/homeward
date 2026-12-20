@@ -70,7 +70,8 @@ private fun ActiveAlert(alert: Alert, children: List<Peer>, navigator: Navigator
 
 @Composable
 private fun HealthNotice(navigator: Navigator) {
-    val bad = rememberHealth().count { it.health == Health.BAD }
+    val problems by LocalGraph.current.problems.current.collectAsStateWithLifecycle()
+    val bad = rememberHealth().count { it.health == Health.BAD } + problems.size
     if (bad == 0) return
     Notice(pluralStringResource(R.plurals.parent_health_bad, bad, bad), NoticeKind.PROBLEM)
     SecondaryButton(stringResource(R.string.parent_health_title), { navigator.open(Routes.HEALTH) })

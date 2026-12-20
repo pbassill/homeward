@@ -31,6 +31,7 @@ class OutboxSenderTest {
     private val family = TestFamily()
     private val nudges = Nudges()
     private val sosId = Ids.random()
+    private val gone = Ids.random()
     private val attempts = mutableListOf<Pair<Long, String>>()
 
     /** Both lanes against [relay], in virtual time. */
@@ -41,7 +42,7 @@ class OutboxSenderTest {
         }
         val outbox = Outbox(folder.newFolder(), clock, FakeProblems())
         for (lane in Lane.entries) {
-            val sender = OutboxSender(outbox, lane, nudges, Backoff(), { false }) {
+            val sender = OutboxSender(outbox, lane, nudges, Backoff(), { false }, { it == gone }) {
                 attempts += currentTime to it.id
                 relay(it)
             }
@@ -98,6 +99,19 @@ class OutboxSenderTest {
         assertEquals(listOf(bad, good), attempts.map { it.second })
         advanceTimeBy(60_000)
         assertTrue(attempts.count { it.second == bad } > 10)
+    }
+
+    @Test
+    fun `the end of an SOS is dropped only when both the relay and our roster say the phone has left`() = runTest {
+        val outbox = start { throw RelayException(400, "unknown_recipient") }
+        fun end(to: String) = family.envelope(family.parent1, to, Payload.SosEnd(sosId, 1))
+            .also { outbox.add(it, PayloadType.SOS_END) }.id
+        val left = end(gone)
+        val known = end(family.child1.id)
+        advanceTimeBy(60_000)
+        assertEquals("a relay with an old roster may be wrong about this one", setOf(known), outbox.pending.value)
+        assertEquals(1, attempts.count { it.second == left })
+        assertTrue(attempts.count { it.second == known } > 10)
     }
 
     @Test

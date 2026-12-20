@@ -54,14 +54,14 @@ object ChildFeature : Feature {
         if (graph.family.info.value?.self?.role == Role.CHILD) listOf(SosEntries.notificationAction(context)) else emptyList()
 
     override fun onProcessStart(context: Context, graph: Graph) {
-        val parts = Parts(context, graph)
-        current = graph to parts
+        val parts = graph.shared.once(Parts::class.java) { Parts(context, graph) }
         // First, so that nothing below can keep an SOS from going on.
         parts.sos.onProcessStart()
         // Creating it starts it.
         graph.location
         parts.notices.start()
         parts.status.start()
+        parts.saver.start()
         graph.scope.launch {
             graph.family.info.filterNotNull().map { it.self.role == Role.CHILD }.distinctUntilChanged()
                 .collect { SosEntries.offer(context, onChildPhone = it) }
@@ -75,11 +75,8 @@ object ChildFeature : Feature {
         val rules = ChildRules(graph.stores)
         val notices = MessageNotices(context, graph)
         val status = StatusReporter(context, graph)
+        val saver = BatterySaverWatch(context, graph.problems)
     }
 
-    @Volatile
-    private var current: Pair<Graph, Parts>? = null
-
-    private fun parts(graph: Graph): Parts =
-        checkNotNull(current?.takeIf { it.first === graph }) { "the process has not started" }.second
+    private fun parts(graph: Graph): Parts = checkNotNull(graph.shared.find(Parts::class.java)) { "the process has not started" }
 }

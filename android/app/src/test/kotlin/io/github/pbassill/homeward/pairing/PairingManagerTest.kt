@@ -192,14 +192,40 @@ class PairingManagerTest {
         first.end()
         val here = parent1.add(Role.PARENT, "Third")
         val there = parent2.add(Role.PARENT, "Fourth")
-        val third = scope.async { Phone().pairing.join(here.code()) }
-        val fourth = scope.async { Phone().pairing.join(there.code()) }
-        third.await()
-        fourth.await()
+        Phone().pairing.join(here.code())
         assertTrue(here.end() is AddPhoneState.Added)
+        // This parent has not heard of the third phone, so the relay turns its first try down.
+        Phone().pairing.join(there.code())
         assertTrue(there.end() is AddPhoneState.Added)
         parent1.refresh()
         assertEquals(setOf("Parent 1", "Parent 2", "Third", "Fourth"), parent1.names().toSet())
+    }
+
+    /** The relay hands out only the newest roster, and a new phone believes only the parent whose code it read. */
+    @Test
+    fun `a new phone stays out when the other parent changes the family before it has looked`() = runBlocking {
+        val parent1 = founder()
+        val parent2 = Phone()
+        val first = parent1.add(Role.PARENT, "Parent 2")
+        parent2.pairing.join(first.code())
+        first.end()
+
+        relay.interfere = { request ->
+            val path = request.url.encodedPath
+            if (path.startsWith("/v1/joins/") && path.endsWith("/roster")) MockResponse(code = 503) else null
+        }
+        val third = Phone()
+        val adding = parent1.add(Role.PARENT, "Third")
+        val joining = scope.async { errorOf { third.pairing.join(adding.code()) } }
+        val added = adding.end() as AddPhoneState.Added
+        parent2.refresh()
+        parent2.pairing.remove(parent1.store.identity.value!!.device)
+        relay.interfere = { null }
+
+        assertEquals(PairingError.BAD_ROSTER, withTimeout(20_000) { joining.await() })
+        assertNull(third.store.identity.value)
+        parent2.pairing.remove(added.peerId)
+        assertEquals("the parent can clear it away and start again", listOf("Parent 2"), parent2.names())
     }
 
     @Test

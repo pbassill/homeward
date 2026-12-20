@@ -16,6 +16,7 @@ class Sessions(
     private val device: String,
     private val signer: Signer,
     private val clock: Clock,
+    private val onClockSkew: (millis: Long) -> Unit = {},
 ) {
     private class Session(val token: String, val openedAt: Long)
 
@@ -38,7 +39,10 @@ class Sessions(
         current?.takeIf { it.token != except && clock.elapsed() - it.openedAt < RENEW_AFTER_MILLIS }?.let { return it.token }
         current = null
         val openedAt = clock.elapsed()
-        val challenge = api.challenge(ChallengeRequest(family, device)).challenge
+        val reply = api.challenge(ChallengeRequest(family, device))
+        // Every challenge is new, so this is the one answer that always tells the relay's time now.
+        onClockSkew(clock.now() - (reply.expiresAt - CHALLENGE_MILLIS))
+        val challenge = reply.challenge
         val text = authString(family, device, challenge).toByteArray()
         val sig = withContext(Dispatchers.Default) { B64u.encode(signer.sign(text)) }
         val token = api.session(SessionRequest(family, device, challenge, sig)).token
@@ -48,5 +52,8 @@ class Sessions(
 
     private companion object {
         const val RENEW_AFTER_MILLIS = 50 * 60_000L
+
+        /** PROTOCOL 8.1: how long a challenge is good for. */
+        const val CHALLENGE_MILLIS = 60_000L
     }
 }

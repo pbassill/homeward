@@ -6,8 +6,9 @@ Android the right instructions. They cannot show what a real phone then does. Th
 
 Nobody has run these tests yet. Until you have, treat each item as "should work", not "works".
 
-This page covers the controls on the child's phone: set-up, internet times, websites, app installs and
+Sections 1 to 8 cover the controls on the child's phone: set-up, internet times, websites, app installs and
 removing Homeward. Section 5 checks only that those controls do not get in the way of an SOS, a call or a text.
+Sections 9 to 11 cover the SOS itself, location, and what parents' phones do.
 
 ## Before you start
 
@@ -15,6 +16,8 @@ removing Homeward. Section 5 checks only that those controls do not get in the w
 - Use the child's phone before you hand it over. Allow about two hours, and an overnight wait for test 3.6.
 - Have ready: both parents' phones, home Wi-Fi, a SIM with mobile data in the child's phone, the recovery
   code on paper, and the computer you used for set-up.
+- Do sections 9 to 11 as well before anyone relies on Homeward. Use an SOS **drill** unless a test says otherwise,
+  and tell the other parent first.
 - Do sections 1 to 6 **before** the Lock down step. Lock down turns USB debugging off.
 - Write down for each test: pass, fail, or could not test, with the date, the phone model, and the
   GrapheneOS and Vanadium versions. Do the tests marked **(repeat)** again after a GrapheneOS update.
@@ -157,6 +160,44 @@ setting that phone up again.
 | 8.1 | Go through **Settings to make by hand** in Homeward. | Each setting is where the text says. Names move between GrapheneOS versions: report any that you cannot find. |
 | 8.2 | Remove the screen lock for a moment and open that page. | It warns that there is no screen lock. Set the lock again. |
 | 8.3 | Run `adb shell dumpsys deviceidle whitelist` before Lock down. | Homeward is in the list. If not, do the battery step in the set-up guide again. |
+
+## 9. The SOS on the child's phone
+
+Use a drill each time, and end it from a parent's phone. A drill starts only from the practice button in
+Homeward. The notification and the Quick Settings tile start a **real** SOS. **(repeat)**
+
+| # | Do this | You should see |
+| - | - | - |
+| 9.1 | Start a drill. Turn the display off, put the phone in a pocket and walk for ten minutes. | Sound and video keep arriving on the parents' phones, with no gap longer than about a minute. Play the last ones. |
+| 9.2 | Lock the phone. Open the SOS page from the notification, then from the Quick Settings tile. Go back **without holding the button**. | The page opens each time without the PIN. Nothing is sent. |
+| 9.3 | During a drill, receive a call on the child's phone and talk for a minute. | The call works. The recording may be silent during it, and goes on afterwards. |
+| 9.4 | During a drill, open the camera app on the child's phone. | Video may stop. Sound and location go on, and video returns after the camera app is closed. |
+| 9.5 | During a drill, restart the child's phone and do **not** enter the PIN. | The drill goes on by itself. Write down which of location, sound and video came back, and how long each took. |
+| 9.6 | While the phone from 9.5 is still locked, end the drill from a parent's phone. Then enter the PIN. | It goes on until the PIN is entered, and ends then. The child's phone shows that something is waiting. |
+| 9.7 | Turn off Wi-Fi and mobile data, start a drill, wait five minutes, and turn them on again. | The alert arrives at once, then everything that was recorded meanwhile. |
+| 9.8 | With numbers set for SOS texts, and Wi-Fi and mobile data off, start a drill. | After about 20 seconds a text arrives that says it is a drill. Look at the map link in it. |
+| 9.9 | Run a drill for 30 minutes on battery. | Write down the battery used, and whether the phone grew hot. |
+
+## 10. Location and staying connected
+
+| # | Do this | You should see |
+| - | - | - |
+| 10.1 | Open the map on a parent's phone while the child walks outside with the phone locked. | The place moves every few seconds. The circle fits what you can see. |
+| 10.2 | Close the map. Wait an hour, then look at the battery used by Homeward on the child's phone. | No more than a few per cent. Write it down. |
+| 10.3 | Leave all phones unused and off the charger overnight. Send a message in the morning before touching any of them. | It arrives within a minute on each. |
+| 10.4 | Restart the relay. | Every phone reconnects within about five minutes without being touched. |
+| 10.5 | Turn Battery Saver on on the child's phone. | The parent's phone names it as a problem within a few minutes, and the problem goes away when it is off. |
+
+## 11. The alert on parents' phones
+
+| # | Do this | You should see |
+| - | - | - |
+| 11.1 | Lock a parent's phone, set it to silent, turn Do Not Disturb on, and start a drill on the child's phone. | It sounds aloud and the alert covers the lock screen. If not, look at the health check in Homeward, then do this again. |
+| 11.2 | Restart a parent's phone and do not enter the PIN. Start a drill. | Write down what it shows. It cannot read who or where until the PIN is entered. |
+| 11.3 | Look for the 999 button in the alert. | A drill says that there is none. The button itself is **not tested**: do not try it, because one wrong press would ring 999. |
+| 11.4 | Look at the map and the recordings. Compare the place with where the child is. | The place is right. Sound and video play. |
+| 11.5 | Answer on one parent's phone, then end the drill on the other. | Answering silences one phone only, and the other shows who answered. Ending silences both. |
+| 11.6 | Remove a test phone from the family during a drill. | Homeward warns you first. The removed phone gets nothing more, and the parents' phones can still close the alert. |
 
 ## What no test here can prove
 

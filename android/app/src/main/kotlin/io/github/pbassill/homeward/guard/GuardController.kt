@@ -288,11 +288,14 @@ class GuardController(
         const val FIRST_RETRY_MILLIS = 30_000L
         const val LONGEST_RETRY_MILLIS = 15 * 60_000L
 
-        /** The guard alone raises and clears these. Others belong to the link, the SOS or location. */
+        /**
+         * The guard alone raises and clears these. Others belong to the link, the SOS or location. The guard also
+         * checks LOCATION_OFF and LOCATION_PERMISSION_MISSING, but says so only in [health]: `location/` raises
+         * them too, and each would clear what the other had found.
+         */
         val ownedProblems = setOf(
             StatusProblem.NOT_DEVICE_OWNER,
             StatusProblem.SENSOR_GRANTS_NOT_ALLOWED,
-            StatusProblem.LOCATION_PERMISSION_MISSING,
             StatusProblem.BACKGROUND_LOCATION_PERMISSION_MISSING,
             StatusProblem.CAMERA_PERMISSION_MISSING,
             StatusProblem.MICROPHONE_PERMISSION_MISSING,
@@ -314,7 +317,6 @@ class GuardController(
             StatusProblem.WEB_FILTER_NOT_APPLIED,
             StatusProblem.WEB_LIST_TOO_LONG,
             StatusProblem.INSTALL_BLOCK_NOT_APPLIED,
-            StatusProblem.LOCATION_OFF,
             StatusProblem.BATTERY_OPTIMISED,
         )
     }

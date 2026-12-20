@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.pbassill.homeward.alert.AlarmSiren
 import io.github.pbassill.homeward.alert.AlertCentre
 import io.github.pbassill.homeward.alert.AlertNotices
+import io.github.pbassill.homeward.alert.Siren
 import io.github.pbassill.homeward.alert.recording.EvidenceJobs
 import io.github.pbassill.homeward.contract.Graph
 import io.github.pbassill.homeward.contract.StoreArea
@@ -30,9 +31,9 @@ data class ParentSettings(val what3wordsKey: String? = null, val phrases: List<S
  * What the parent's screens share for as long as the process runs. Everything the siren does not need is
  * made only when a screen first asks for it, so a fault there cannot stop an alert.
  */
-class ParentParts private constructor(val app: Context, val graph: Graph) {
+class ParentParts private constructor(val app: Context, val graph: Graph, siren: Siren) {
     val alertNotices = AlertNotices(app, graph.family)
-    val alerts = AlertCentre(graph, AlarmSiren(app), alertNotices)
+    val alerts = AlertCentre(graph, siren, alertNotices)
 
     val messageNotices by lazy { MessageNotices(app, graph.family, graph.clock) }
     val policies by lazy { PolicyBook(graph.stores, graph.family, graph.link, graph.peerStates, graph.clock) }
@@ -44,12 +45,12 @@ class ParentParts private constructor(val app: Context, val graph: Graph) {
     val evidence by lazy { EvidenceJobs(app.contentResolver, graph) }
 
     companion object {
-        private var latest: ParentParts? = null
-
-        /** The same parts for the same graph. A test makes a new graph, and so gets new parts. */
-        @Synchronized
-        fun of(context: Context, graph: Graph): ParentParts =
-            latest?.takeIf { it.graph === graph } ?: ParentParts(context.applicationContext, graph).also { latest = it }
+        /** The same parts for the same graph. */
+        fun of(context: Context, graph: Graph, siren: (Context) -> Siren = ::AlarmSiren): ParentParts =
+            graph.shared.once(ParentParts::class.java) {
+                val app = context.applicationContext
+                ParentParts(app, graph, siren(app))
+            }
     }
 }
 

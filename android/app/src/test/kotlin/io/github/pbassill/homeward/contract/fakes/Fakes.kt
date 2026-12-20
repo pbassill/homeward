@@ -32,6 +32,7 @@ import io.github.pbassill.homeward.contract.Problems
 import io.github.pbassill.homeward.contract.Queued
 import io.github.pbassill.homeward.contract.Recording
 import io.github.pbassill.homeward.contract.ReleaseResult
+import io.github.pbassill.homeward.contract.Shared
 import io.github.pbassill.homeward.contract.SosState
 import io.github.pbassill.homeward.contract.StoreArea
 import io.github.pbassill.homeward.contract.Stores
@@ -339,4 +340,5 @@ class FakeGraph(
     override val ownership = FakeOwnership()
     override val guard = FakeGuard()
     override val location = FakeLocation()
+    override val shared = Shared()
 }

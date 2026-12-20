@@ -27,6 +27,9 @@ interface Graph {
     val ownership: DeviceOwnership
     val guard: Guard
     val location: LocationControl
+
+    /** For features' own use. Nothing in it is part of the contract between them. */
+    val shared: Shared
 }
 
 /** The application class. */

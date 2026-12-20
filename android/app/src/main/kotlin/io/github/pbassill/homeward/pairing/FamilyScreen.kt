@@ -32,6 +32,7 @@ fun FamilyScreen(navigator: Navigator) {
     val graph = LocalGraph.current
     val family by graph.family.info.collectAsStateWithLifecycle()
     val link by graph.link.state.collectAsStateWithLifecycle()
+    val alerts by graph.alerts.alerts.collectAsStateWithLifecycle()
     val action = rememberAction()
     var removing by remember { mutableStateOf<Peer?>(null) }
     var leaving by remember { mutableStateOf(false) }
@@ -57,9 +58,11 @@ fun FamilyScreen(navigator: Navigator) {
     }
 
     removing?.let { peer ->
+        val text = stringResource(R.string.remove_text)
+        val inSos = alerts.any { it.isActive && it.child == peer.id }
         ConfirmDialog(
             stringResource(R.string.remove_title, nameOf(peer)),
-            stringResource(R.string.remove_text),
+            if (inSos) stringResource(R.string.remove_sos_text) + "\n\n" + text else text,
             stringResource(R.string.remove),
             onConfirm = {
                 removing = null

@@ -56,6 +56,9 @@ class LinkEngineTest {
         val store: FamilyStore = runBlocking { family.store(phone, scope, stores, relay.url) }
         private val dir = folder.newFolder()
         val problems = FakeProblems()
+
+        @Volatile
+        var skew: Long? = null
         val received = CopyOnWriteArrayList<Incoming>()
         val cursor = stores.open("cursor", StoreArea.DEVICE, Long.serializer(), 0L)
         val outbox = Outbox(File(dir, "outbox"), clock, problems)
@@ -65,7 +68,7 @@ class LinkEngineTest {
             HeldEnvelopes(File(dir, "held"), problems),
             lazy { PayloadType.entries.associateWith { listOf(PayloadHandler { received += it }) } },
         )
-        val engine = LinkEngine(store, dispatcher, outbox, cursor, phone.vault.signer, clock, ::RelayApi)
+        val engine = LinkEngine(store, dispatcher, outbox, cursor, phone.vault.signer, clock, ::RelayApi, onClockSkew = { skew = it })
         val link = RelayLink(store, outbox, engine, phone.vault.signer, clock, problems)
 
         fun start() = apply { scope.launch { engine.run() } }
@@ -121,6 +124,13 @@ class LinkEngineTest {
         relay.forgetSessions()
         val queued = child.link.send(Payload.CheckIn(1), Address.PARENTS)
         assertTrue(child.link.awaitAccepted(queued.id, 20_000))
+    }
+
+    @Test
+    fun `tells how wrong this phone's clock is`() = runBlocking {
+        relay.now = { System.currentTimeMillis() - 600_000 }
+        val phone = Phone(family.parent1).start().connected()
+        assertEquals(600_000.0, checkNotNull(phone.skew).toDouble(), 20_000.0)
     }
 
     @Test
