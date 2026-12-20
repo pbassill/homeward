@@ -51,6 +51,10 @@
     <!-- END sos, location, child permissions -->
 
     <!-- BEGIN parent, alert permissions: the parent team edits only between these two lines -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- END parent, alert permissions -->
 
     <application
@@ -187,6 +191,15 @@
         <!-- END sos, location, child -->
 
         <!-- BEGIN parent, alert: the parent team edits only between these two lines -->
+        <activity
+            android:name=".alert.AlertActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true" />
         <!-- END parent, alert -->
     </application>
 </manifest>

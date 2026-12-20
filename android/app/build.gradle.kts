@@ -115,6 +115,9 @@ dependencies {
     // Parent map.
     implementation(libs.maplibre)
 
+    // SOS playback on the parent phone.
+    implementation(libs.androidx.media3.exoplayer)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
