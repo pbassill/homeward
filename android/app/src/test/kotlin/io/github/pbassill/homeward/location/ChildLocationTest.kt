@@ -6,6 +6,7 @@ import io.github.pbassill.homeward.contract.Peer
 import io.github.pbassill.homeward.contract.fakes.FakeFamily
 import io.github.pbassill.homeward.contract.fakes.FakeLink
 import io.github.pbassill.homeward.contract.fakes.FakeProblems
+import io.github.pbassill.homeward.contract.fakes.FakeStores
 import io.github.pbassill.homeward.core.protocol.Loc
 import io.github.pbassill.homeward.core.protocol.Payload
 import io.github.pbassill.homeward.core.protocol.Role
@@ -13,12 +14,14 @@ import io.github.pbassill.homeward.core.protocol.StatusProblem
 import io.github.pbassill.homeward.sos.VirtualClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,7 +55,8 @@ class ChildLocationTest {
         val problems = FakeProblems()
         val clock = VirtualClock(test.testScheduler)
         val family = FakeFamily.of(role)
-        val location = ChildLocation(fixes, family, link, clock, problems, test.backgroundScope)
+        val released = MutableStateFlow(false)
+        val location = ChildLocation(fixes, family, link, clock, problems, test.backgroundScope, FakeStores(), released)
 
         fun pass(millis: Long) {
             test.advanceTimeBy(millis)
@@ -81,6 +85,26 @@ class ChildLocationTest {
         location.watchUntil(clock.now() + 60_000)
         pass(60_000)
         assertEquals(emptyList<LocationMode>(), fixes.asked)
+    }
+
+    @Test
+    fun `a phone that its parents have released is no longer followed, except during an SOS`() = world {
+        fix()
+        assertEquals(1, saved())
+        released.value = true
+        pass(20 * 60_000)
+        assertNull("nobody asks where it is", fixes.onFix)
+        watch("p", clock.now())
+        assertNull(fixes.onFix)
+        assertEquals(1, saved())
+        location.setSos(true)
+        pass(1)
+        assertEquals(LocationMode.SOS, fixes.asked.last())
+        fix(lat = 52.0)
+        assertEquals(52.0, location.last.value?.lat)
+        location.setSos(false)
+        pass(1)
+        assertNull(fixes.onFix)
     }
 
     @Test
@@ -137,16 +161,35 @@ class ChildLocationTest {
         assertEquals(LocationMode.IDLE, location.mode.value)
     }
 
+    private fun World.watch(from: String, sentAt: Long): LocationMode {
+        val watch = Incoming("i", Peer(from, Role.PARENT, null), "me", sentAt, clock.now(), Payload.Watch(sentAt + 120_000))
+        test.backgroundScope.launch { location.onWatch(watch) }
+        pass(0)
+        return location.mode.value
+    }
+
     @Test
-    fun `a parent whose clock is wrong can still watch`() = world {
-        val parent = Peer("p", Role.PARENT, null)
-        for (wrong in listOf(-3_600_000L, 3_600_000L)) {
-            val sentAt = clock.now() + wrong
-            location.onWatch(Incoming("i", parent, "me", sentAt, clock.now(), Payload.Watch(sentAt + 120_000)))
-            assertEquals(LocationMode.WATCHED, location.mode.value)
+    fun `a parent whose clock is somewhat wrong can still watch`() = world {
+        for (wrong in listOf(-9 * 60_000L, 9 * 60_000L)) {
+            assertEquals(LocationMode.WATCHED, watch("p$wrong", clock.now() + wrong))
             pass(121_000)
             assertEquals(LocationMode.IDLE, location.mode.value)
         }
+    }
+
+    /** A relay could send old requests again and again, to run the battery down. */
+    @Test
+    fun `an old request to watch does nothing, and nor does one that comes again`() = world {
+        assertEquals(LocationMode.IDLE, watch("p", clock.now() - 11 * 60_000))
+        assertEquals(LocationMode.IDLE, watch("p", clock.now() + 11 * 60_000))
+        val sentAt = clock.now()
+        assertEquals(LocationMode.WATCHED, watch("p", sentAt))
+        pass(121_000)
+        assertEquals("the same one", LocationMode.IDLE, watch("p", sentAt))
+        assertEquals("an earlier one", LocationMode.IDLE, watch("p", sentAt - 1))
+        assertEquals("the other parent", LocationMode.WATCHED, watch("q", sentAt))
+        pass(121_000)
+        assertEquals("a new one", LocationMode.WATCHED, watch("p", clock.now()))
     }
 
     @Test

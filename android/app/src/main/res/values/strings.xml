@@ -36,6 +36,7 @@
     <string name="setup_text">If another parent has already started a family, join it. If this is the first phone, start a new one.</string>
     <string name="setup_join">Join a family</string>
     <string name="setup_create">Start a new family</string>
+    <string name="setup_still_managed">Homeward still controls this phone, although the phone is in no family. The last rules stay in force. Join a family again, or take Homeward off with the recovery code.</string>
     <string name="create_title">Start a family</string>
     <string name="create_text">You need the address of your relay, and the setup token you gave it. This phone will be a parent phone.</string>
     <string name="create_address">Relay address, such as relay.example.org</string>
@@ -70,7 +71,7 @@
     <string name="add_phone_preparing">Preparing a code…</string>
     <string name="add_phone_scan">On the new phone, open Homeward, choose Join a family, and scan this code.</string>
     <string name="add_phone_code_description">Pairing code for the new phone</string>
-    <string name="add_phone_secret">Anyone who photographs this code can join your family. Show it only to the new phone. It works once, for ten minutes.</string>
+    <string name="add_phone_secret">Anyone who photographs this code can join your family while it works: once, for ten minutes. The keys in it never run out. Whoever has a photograph of it, and also gets hold of your relay\'s data, can read your family\'s messages and locations, even long after. If somebody may have photographed it, the only cure is to start a new family and pair every phone again.</string>
     <string name="add_phone_done">%1$s is now in the family.</string>
     <string name="add_phone_again">Make a new code</string>
     <string name="remove">Remove</string>

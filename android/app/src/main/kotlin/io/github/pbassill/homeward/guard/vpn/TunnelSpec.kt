@@ -8,8 +8,8 @@ data class Subnet(val address: String, val prefix: Int)
 /**
  * What the tunnel is made of. There is deliberately nowhere to say that apps may bypass it.
  *
- * @property excluded apps that use the network as though there were no tunnel. Always exactly this app,
- * so that an SOS gets out whatever the rules are.
+ * @property excluded apps that use the network as though there were no tunnel. Always exactly this app, so that an
+ * SOS gets out whatever the rules are, and [NETWORK_LOCATION], so that it can say where the child is.
  */
 data class TunnelSpec(
     val addresses: List<Subnet>,
@@ -26,6 +26,12 @@ data class TunnelSpec(
         private const val IPV6_DNS = "fd53:686f:6d65:7764::2"
         private const val MTU = 1_500
 
+        /**
+         * The part of GrapheneOS that finds the phone by the Wi-Fi around it. Indoors there is often nothing else. It
+         * asks one server about Wi-Fi networks and shows no pages, so it is no way round the internet times.
+         */
+        const val NETWORK_LOCATION = "app.grapheneos.networklocation"
+
         private val ipv4Dns = byteArrayOf(198.toByte(), 18, 53, 2)
         private val ipv6Dns = byteArrayOf(0xfd.toByte(), 0x53, 0x68, 0x6f, 0x6d, 0x65, 0x77, 0x64, 0, 0, 0, 0, 0, 0, 0, 2)
 
@@ -38,7 +44,7 @@ data class TunnelSpec(
                 TunnelMode.FILTER -> listOf(Subnet(IPV4_DNS, 32), Subnet(IPV6_DNS, 128))
                 TunnelMode.BLOCK -> listOf(Subnet("0.0.0.0", 0), Subnet("::", 0))
             },
-            excluded = listOf(ownPackage),
+            excluded = listOf(ownPackage, NETWORK_LOCATION),
             mtu = MTU,
         )
     }

@@ -314,6 +314,82 @@ class GuardControllerTest {
     }
 
     @Test
+    fun `after the code a new version can be installed for half an hour, whatever happens meanwhile`() = runTest {
+        val guard = guard()
+        val code = guard.setUp()
+        assertTrue(Protections.INSTALLS in device.restrictions)
+        assertEquals(CodeResult.Right, guard.undoLockDown(code))
+        assertFalse("adb install would be refused", Protections.INSTALLS in device.restrictions)
+        assertEquals(clock.now() + 30 * 60_000, guard.setup.value.installsOpenUntil)
+        assertEquals(clock.now() + 30 * 60_000, alarm.at)
+        clock.advance(20 * 60_000)
+        val restarted = guard()
+        restarted.recheck()
+        assertFalse(Protections.INSTALLS in device.restrictions)
+        clock.advance(10 * 60_000)
+        restarted.onTime()
+        assertTrue("a restart does not make it longer", Protections.INSTALLS in device.restrictions)
+        restarted.undoLockDown(code)
+        assertTrue(restarted.lockDown())
+        assertTrue("locking down closes it", Protections.INSTALLS in device.restrictions)
+    }
+
+    @Test
+    fun `any browser but Vanadium is switched off and reported, and a release gives it back`() = runTest {
+        val guard = guard()
+        val code = guard.setUp()
+        val other = "org.example.browser"
+        device.apps += other
+        device.otherBrowsers = setOf(other)
+        guard.recheck()
+        assertEquals(setOf(other), device.suspended)
+        assertEquals(setOf(StatusProblem.OTHER_BROWSER_INSTALLED), problems.current.value)
+        assertEquals("in case it could not be switched off", listOf("*"), device.settings.getValue(other)["URLBlocklist"])
+        guard.release(code)
+        assertEquals(emptySet<String>(), device.suspended)
+    }
+
+    @Test
+    fun `an update of the browser asks for the check again`() = runTest {
+        val guard = guard()
+        guard.setUp()
+        assertEquals(emptySet<StatusProblem>(), problems.current.value)
+        device.browserVersion = "160"
+        guard.recheck()
+        assertEquals(setOf(StatusProblem.WEB_FILTER_UNCONFIRMED), problems.current.value)
+        guard.confirmBrowser("160")
+        assertEquals(emptySet<StatusProblem>(), problems.current.value)
+    }
+
+    @Test
+    fun `the phone says on its lock screen that it is managed, and reports a notice that was switched off`() = runTest {
+        val guard = guard()
+        val code = guard.setUp()
+        assertTrue(device.lockScreenNotice)
+        device.noticeVisible = false
+        guard.recheck()
+        assertEquals(setOf(StatusProblem.MANAGED_NOTICE_HIDDEN), problems.current.value)
+        guard.release(code)
+        assertFalse(device.lockScreenNotice)
+    }
+
+    @Test
+    fun `a phone that lost its family is still guarded, and can still be released`() = runTest {
+        val family = FakeFamily.of(Role.CHILD)
+        val guard = guard(family)
+        guard.apply(ordinary)
+        val code = guard.setUp()
+        family.info.value = null
+        val after = guard(family)
+        after.recheck()
+        assertTrue(after.setup.value.active)
+        assertEquals(FilterState.ON, after.health.value.filter)
+        assertTrue(Protections.INSTALLS in device.restrictions)
+        assertEquals(ReleaseResult.Released, after.release(code))
+        assertFalse(device.owner)
+    }
+
+    @Test
     fun `release undoes everything, newest first, and gives up Device Owner last`() = runTest {
         val guard = guard()
         guard.apply(ordinary.copy(blockUntil = clock.now() + 3_600_000))

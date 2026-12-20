@@ -99,7 +99,7 @@
     <string name="parent_problem_storage_damaged">Some saved data was damaged and has been replaced.</string>
     <string name="parent_problem_keys_unavailable">The phone\'s secure storage is not answering. Restart the phone.</string>
     <string name="parent_problem_managed_notice_hidden">The notice that Homeward manages this phone has been turned off.</string>
-    <string name="parent_problem_other_browser_installed">Another browser is installed. The website list may not work in it. Remove it, or turn on strict mode.</string>
+    <string name="parent_problem_other_browser_installed">Another web browser is installed. Homeward keeps it switched off if it can, because the website list may not work in it. Uninstall it.</string>
     <string name="parent_problem_relay_storage_full">The relay has no more room for video, so an SOS sends only sound. Delete old recordings under Past alerts and recordings.</string>
     <string name="parent_problem_roster_out_of_date">This phone\'s list of the family\'s phones is out of date, so it may refuse real messages. Take it out of the family on a parent\'s phone, then pair it again.</string>
 

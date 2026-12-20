@@ -30,6 +30,19 @@ interface DeviceControls {
 
     /** Managed settings for another app. An empty map removes them. */
     fun setAppSettings(packageName: String, settings: Map<String, Any>): Boolean
+
+    /** Apps other than Vanadium that somebody installed and that can open any website. */
+    fun browsers(): Set<String>
+
+    /** A suspended app stays on the phone, but nobody can open it. */
+    fun setSuspended(packageName: String, on: Boolean): Boolean
+    fun versionOf(packageName: String): String?
+
+    /** A line on the lock screen that says who manages this phone. */
+    fun setLockScreenNotice(on: Boolean): Boolean
+
+    /** Whether the notification that says Homeward manages this phone can be seen. It can be switched off in Settings. */
+    fun isManagedNoticeVisible(): Boolean
     fun isExemptFromBatterySaving(): Boolean
 
     /** Gives up Device Owner. Everything else should be undone first. */

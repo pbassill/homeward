@@ -31,6 +31,8 @@ class Provisioning(private val device: DeviceControls) {
         require(restrict(Protections.INSTALLS, !installsAllowed), StatusProblem.INSTALL_BLOCK_NOT_APPLIED)
         require(restrict(Protections.DEBUGGING, lockedDown) && lockedDown, StatusProblem.NOT_LOCKED_DOWN)
         require(device.isExemptFromBatterySaving(), StatusProblem.BATTERY_OPTIMISED)
+        device.setLockScreenNotice(true)
+        require(device.isManagedNoticeVisible(), StatusProblem.MANAGED_NOTICE_HIDDEN)
     }
 
     /** Between full checks, when only the install window has moved. */

@@ -28,6 +28,7 @@
     <string name="guard_release_link">Take Homeward off this phone</string>
     <string name="guard_not_owner">Homeward does not control this phone, so it cannot set internet times or block websites. Set the phone up again, following the set-up guide.</string>
     <string name="guard_released_text">Homeward no longer controls this phone. All its restrictions have been lifted.</string>
+    <string name="guard_released_still_in_family">This phone is still in the family. It no longer sends its location by itself, but its SOS still works: it records, and sends sound, video and location to the parents. Leave the family to end that.</string>
 
     <!-- Recovery code -->
     <string name="guard_recovery_title">Recovery code</string>
@@ -49,10 +50,14 @@
     <string name="guard_manual_lock">Screen lock</string>
     <string name="guard_manual_lock_text">Settings, Security and privacy, Device unlock. Choose a PIN that the child knows. During an SOS the screen locks, and only the PIN opens it again.</string>
     <string name="guard_manual_lock_missing">This phone has no screen lock yet.</string>
+    <string name="guard_manual_lock_sound">No screen lock sound</string>
+    <string name="guard_manual_lock_sound_text">Settings, Sound and vibration, Screen locking sound. Turn it off. An SOS locks the screen, and the sound would tell whoever is near that something happened.</string>
     <string name="guard_manual_duress">No duress PIN</string>
     <string name="guard_manual_duress_text">Settings, Security and privacy, Device unlock, Duress password. Leave it unset. Typing a duress PIN erases the phone at once.</string>
     <string name="guard_manual_reboot">Auto reboot</string>
     <string name="guard_manual_reboot_text">Settings, Security and privacy, Exploit protection, Auto reboot. Choose 72 hours, or off. After a restart, messages cannot be read until somebody enters the PIN.</string>
+    <string name="guard_manual_location">Network location</string>
+    <string name="guard_manual_location_text">Settings, Location, Location services, Network location. Turn it on. Indoors this is often the only way to find the phone. It works while the internet is off too.</string>
     <string name="guard_manual_wifi">Wi-Fi stays on</string>
     <string name="guard_manual_wifi_text">Settings, Network and internet, Internet, Network preferences. Set “Turn off Wi-Fi automatically” to Never.</string>
     <string name="guard_manual_usb">USB port</string>
@@ -79,7 +84,7 @@
     <string name="guard_browser_confirm">Confirm</string>
     <string name="guard_browser_failed">If any of these did not happen, do not confirm. On a parent\'s phone, turn on the stricter setting that applies your website list to every app.</string>
     <string name="guard_browser_confirmed">You checked the browser on %1$s.</string>
-    <string name="guard_browser_changed">The browser has been updated since then. It is a good idea to check again.</string>
+    <string name="guard_browser_changed">The browser has been updated since then, so check it again.</string>
     <string name="guard_browser_cannot_open">The browser did not open.</string>
 
     <!-- Lock down -->
@@ -89,9 +94,9 @@
     <string name="guard_lockdown_button">Lock down</string>
     <string name="guard_lockdown_failed">It did not work. USB debugging may still be on.</string>
     <string name="guard_lockdown_done">This phone is locked down.</string>
-    <string name="guard_lockdown_undo_text">To update Homeward from a computer, allow USB debugging again. You will need the recovery code. Lock down again afterwards.</string>
-    <string name="guard_lockdown_undo">Allow USB debugging</string>
-    <string name="guard_lockdown_undo_failed">The code was right, but USB debugging could not be allowed. Try again.</string>
+    <string name="guard_lockdown_undo_text">To update Homeward from a computer, allow USB debugging again. You will need the recovery code. For 30 minutes a computer can then install the new version, and anyone holding the phone can install apps. Keep the phone with you, and lock down again afterwards.</string>
+    <string name="guard_lockdown_undo">Allow an update from a computer</string>
+    <string name="guard_lockdown_undo_failed">The code was right, but USB debugging or installing could not be allowed. Try again.</string>
 
     <!-- Release -->
     <string name="guard_release_title">Take Homeward off</string>
@@ -102,6 +107,7 @@
     <string name="guard_release_incomplete">Some restrictions could not be lifted, so Homeward has kept control. Try again. The next time it will let go of the phone whatever is left.</string>
     <string name="guard_release_left_over">Homeward has let go of the phone, but something may be left over. If a restriction stays, only erasing the phone will remove it.</string>
     <string name="guard_release_next">Next, remove this phone from the family on a parent\'s phone. Then leave the family here. After that you can uninstall Homeward.</string>
+    <string name="guard_release_uninstall">This phone is in no family. You can uninstall Homeward now.</string>
     <string name="guard_release_leave">Leave the family</string>
     <string name="guard_release_leave_text">This phone will forget its messages and keys. SOS will stop working on it.</string>
     <string name="guard_release_leave_failed">The family could not be removed from this phone. Try again.</string>
@@ -134,5 +140,5 @@
     <string name="guard_problem_location_off">Location is off on this phone.</string>
     <string name="guard_problem_battery">Android may put Homeward to sleep to save battery. Follow the battery step in the set-up guide.</string>
     <string name="guard_problem_notice_hidden">The notice that says Homeward manages this phone is turned off. Turn it on again in Settings, Apps, Homeward, Notifications.</string>
-    <string name="guard_problem_other_browser">Another browser is installed. The website list may not work in it.</string>
+    <string name="guard_problem_other_browser">Another web browser is installed. Homeward keeps it switched off if it can, because the website list may not work in it. Uninstall it.</string>
 </resources>

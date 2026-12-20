@@ -34,12 +34,23 @@ internal object NameRules {
     /** Names that ask "may I use another resolver?". No such name means no. */
     private val resolverDiscovery = listOf("use-application-dns.net", "resolver.arpa")
 
+    /**
+     * What the phone itself asks for to know where it is and what time it is. With strict DNS a parent could not
+     * know that these are needed, and an SOS indoors would have no place. They are not websites.
+     */
+    private val forThePhone = listOf(
+        "gs-loc.apple.grapheneos.org", "gs-loc.apple.com",
+        "psds.grapheneos.org", "agnss.goog", "1.ssiloc.com", "path1.xtracloud.net", "path2.xtracloud.net", "path3.xtracloud.net",
+        "supl.grapheneos.org", "supl.google.com", "time.grapheneos.org", "time.xtracloud.net",
+    )
+
     fun verdict(query: DnsQuery, rules: DnsRules): Verdict = when {
         !rules.internetOn -> Verdict.Reply(DnsMessage.RCODE_REFUSED)
         query.qclass != DnsMessage.CLASS_IN -> Verdict.Reply(DnsMessage.RCODE_REFUSED)
         resolverDiscovery.any { Domains.covers(it, query.name) } -> Verdict.Reply(DnsMessage.RCODE_NXDOMAIN)
         otherResolvers.any { Domains.covers(it, query.name) } -> Verdict.Reply(DnsMessage.RCODE_NXDOMAIN)
-        rules.onlyThese?.allows(query.name) == false -> Verdict.Reply(DnsMessage.RCODE_NXDOMAIN)
+        rules.onlyThese?.allows(query.name) == false && forThePhone.none { Domains.covers(it, query.name) } ->
+            Verdict.Reply(DnsMessage.RCODE_NXDOMAIN)
         // These records carry addresses of their own, which the family resolver might not have filtered, and keys that
         // hide the site's name. "There are none" makes apps use the ordinary address, which is filtered.
         query.type in setOf(DnsMessage.TYPE_HTTPS, DnsWire.TYPE_SVCB, DnsWire.TYPE_ANY) -> Verdict.Reply(DnsMessage.RCODE_OK)

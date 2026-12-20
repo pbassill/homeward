@@ -75,7 +75,7 @@ class LinkService : LifecycleService() {
     }
 
     companion object {
-        private const val CHANNEL = "link"
+        internal const val CHANNEL = "link"
 
         /** Android may refuse to start it from the background. The engine still runs, and the watchdog asks again. */
         fun start(context: Context) {

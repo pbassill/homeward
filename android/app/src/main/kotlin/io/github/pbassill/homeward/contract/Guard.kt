@@ -9,12 +9,14 @@ import kotlinx.coroutines.flow.StateFlow
  * @property deviceOwner whether this phone can enforce anything at all.
  * @property filter what the internet rules are doing now, or null if that is not known.
  * @property policyVersion the version in force, or 0 if none has been applied.
+ * @property released whether the parents have taken Homeward's control off this phone. It may still be in the family.
  */
 data class GuardHealth(
     val deviceOwner: Boolean,
     val filter: FilterState?,
     val policyVersion: Long,
     val problems: Set<StatusProblem>,
+    val released: Boolean = false,
 )
 
 enum class ApplyResult { APPLIED, NOT_NEWER, INVALID, FAILED }

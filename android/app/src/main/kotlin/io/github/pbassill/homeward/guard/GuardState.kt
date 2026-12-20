@@ -18,6 +18,8 @@ data class GuardState(
     val browserCheck: BrowserCheck? = null,
     val manualDone: Set<ManualSetting> = emptySet(),
     val lockedDown: Boolean = false,
+    /** Until then a computer may install a new version of Homeward. Set by the recovery code, and never made longer. */
+    val updatesUntil: Long? = null,
     val release: ReleaseProgress = ReleaseProgress.NONE,
 ) {
     /** Holds phone numbers and sites, which must not reach a log by accident. */
@@ -51,4 +53,6 @@ enum class ReleaseProgress {
 }
 
 /** GrapheneOS settings that no app can make or check, so a parent does them by hand. */
-enum class ManualSetting { SCREEN_LOCK, NO_DURESS_PIN, AUTO_REBOOT, WIFI_STAYS_ON, USB_PORT, HOMEWARD_NETWORK, UPDATES }
+enum class ManualSetting {
+    SCREEN_LOCK, LOCK_SOUND_OFF, NO_DURESS_PIN, AUTO_REBOOT, NETWORK_LOCATION, WIFI_STAYS_ON, USB_PORT, HOMEWARD_NETWORK, UPDATES,
+}

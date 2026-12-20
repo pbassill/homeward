@@ -14,6 +14,7 @@ class SystemVpnControls(context: Context, private val answers: DnsAnswers) : Vpn
     private val policy = context.getSystemService(DevicePolicyManager::class.java)
     private val admin = ComponentName(context, AdminReceiver::class.java)
     private val self = context.packageName
+    private val packages = context.packageManager
 
     override fun alwaysOn(): AlwaysOn = read()?.let { (name, lockdown) -> AlwaysOn(name == self, lockdown) }
         ?: AlwaysOn(ours = false, lockdown = false)
@@ -48,10 +49,22 @@ class SystemVpnControls(context: Context, private val answers: DnsAnswers) : Vpn
         null
     }
 
-    /** The empty set means that no other app may go round a lockdown. */
+    /**
+     * The same apps go round a lockdown as are left out of the tunnel. Our own always does, and must not be named.
+     * Android refuses the whole call if it is given an app that is not there.
+     */
+    private fun mayGoRound(): Set<String> =
+        TunnelSpec.of(TunnelMode.BLOCK, self).excluded.filterTo(HashSet()) { it != self && isInstalled(it) }
+
+    private fun isInstalled(packageName: String): Boolean = try {
+        packages.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0)).enabled
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
+
     private fun change(packageName: String?, lockdown: Boolean) {
         try {
-            policy.setAlwaysOnVpnPackage(admin, packageName, lockdown, emptySet())
+            policy.setAlwaysOnVpnPackage(admin, packageName, lockdown, if (packageName == null) emptySet() else mayGoRound())
         } catch (e: PackageManager.NameNotFoundException) {
             Logs.warn("could not set the always-on VPN", e)
         } catch (e: RuntimeException) {

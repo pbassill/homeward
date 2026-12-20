@@ -66,6 +66,11 @@ class FakeDevice(val steps: MutableList<String> = mutableListOf()) : DeviceContr
     var batteryExempt = true
     var browser = true
     var apps = setOf("org.example.game")
+    var otherBrowsers = emptySet<String>()
+    val suspended = linkedSetOf<String>()
+    var browserVersion: String? = "159"
+    var noticeVisible = true
+    var lockScreenNotice = false
 
     /** Names of steps that fail: a restriction, a permission, or the words below. */
     val refusing = mutableSetOf<String>()
@@ -103,6 +108,18 @@ class FakeDevice(val steps: MutableList<String> = mutableListOf()) : DeviceContr
     override fun setAppSettings(packageName: String, settings: Map<String, Any>) = attempt(sign(settings.isNotEmpty()) + packageName) {
         if (settings.isEmpty()) this.settings -= packageName else this.settings[packageName] = settings
     }
+
+    override fun browsers() = otherBrowsers
+
+    override fun setSuspended(packageName: String, on: Boolean) = attempt(sign(on) + "suspend " + packageName) {
+        if (on) suspended += packageName else suspended -= packageName
+    }
+
+    override fun versionOf(packageName: String) = browserVersion.takeIf { isInstalled(packageName) }
+
+    override fun setLockScreenNotice(on: Boolean) = attempt(sign(on) + "lock screen notice") { lockScreenNotice = on }
+
+    override fun isManagedNoticeVisible() = noticeVisible
 
     override fun isExemptFromBatterySaving() = batteryExempt
 

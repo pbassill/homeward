@@ -22,7 +22,9 @@ class Releasing(private val device: DeviceControls, private val vpn: VpnControls
             require(unrestrict(Protections.DEBUGGING), StatusProblem.RESTRICTION_NOT_APPLIED)
             require(vpn.turnAlwaysOnOff(), StatusProblem.VPN_LOCKDOWN_FAILED)
             vpn.closeTunnel()
-            val managed = device.installedApps() + BrowserPolicy.VANADIUM
+            device.setLockScreenNotice(false)
+            device.browsers().forEach { require(device.setSuspended(it, false), StatusProblem.RESTRICTION_NOT_APPLIED) }
+            val managed = device.installedApps() + device.browsers() + BrowserPolicy.VANADIUM
             managed.filter(device::isInstalled).forEach {
                 require(device.setAppSettings(it, emptyMap()), StatusProblem.WEB_FILTER_NOT_APPLIED)
             }

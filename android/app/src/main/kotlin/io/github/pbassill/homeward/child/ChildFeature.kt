@@ -32,8 +32,10 @@ object ChildFeature : Feature {
     )
 
     /** Called once, when something first asks for `graph.location`. */
-    fun createLocation(context: Context, graph: Graph): LocationControl =
-        ChildLocation(SystemFixes(context), graph.family, graph.link, graph.clock, graph.problems, graph.scope).also { it.start() }
+    fun createLocation(context: Context, graph: Graph): LocationControl = ChildLocation(
+        SystemFixes(context), graph.family, graph.link, graph.clock, graph.problems, graph.scope, graph.stores,
+        graph.guard.health.map { it.released },
+    ).also { it.start() }
 
     /** Nothing here, or anywhere, starts an SOS because of a message. */
     override fun handlers(graph: Graph): Map<PayloadType, PayloadHandler> = mapOf(

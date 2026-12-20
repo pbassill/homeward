@@ -21,6 +21,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pbassill.homeward.appGraph
+import io.github.pbassill.homeward.contract.Graph
+import io.github.pbassill.homeward.guard.GuardSetup
+import io.github.pbassill.homeward.guard.ui.ReleaseScreen
 import io.github.pbassill.homeward.link.LinkService
 import io.github.pbassill.homeward.pairing.SetUpFlow
 
@@ -38,7 +41,7 @@ class MainActivity : ComponentActivity() {
                     val family by graph.family.info.collectAsStateWithLifecycle()
                     Surface(color = MaterialTheme.colorScheme.background) {
                         when (val info = family) {
-                            null -> SetUpFlow()
+                            null -> SetUp(graph)
                             else -> {
                                 AskForNotifications()
                                 Shell(graph.screens, info.self.role, request, onRequestDone = { request = null })
@@ -75,6 +78,12 @@ class MainActivity : ComponentActivity() {
                 .putExtra(ROUTE, route)
                 .putExtra(ARGUMENT, argument)
     }
+}
+
+@Composable
+private fun SetUp(graph: Graph) {
+    val guard = (graph.guard as? GuardSetup)?.setup?.collectAsStateWithLifecycle()?.value
+    SetUpFlow(canRelease = guard?.canRelease == true, release = { ReleaseScreen() })
 }
 
 /** Without this a parent would not see an alert. Android shows its own question, at most twice ever. */

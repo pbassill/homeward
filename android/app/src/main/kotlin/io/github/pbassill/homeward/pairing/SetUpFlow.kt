@@ -30,11 +30,16 @@ import io.github.pbassill.homeward.ui.PrimaryButton
 import io.github.pbassill.homeward.ui.SecondaryButton
 import io.github.pbassill.homeward.ui.SecureScreen
 
-private enum class Step { CHOOSE, CREATE, JOIN }
+private enum class Step { CHOOSE, CREATE, JOIN, RELEASE }
 
-/** What an unpaired phone shows. It ends by itself when the phone is in a family. */
+/**
+ * What an unpaired phone shows. It ends by itself when the phone is in a family.
+ *
+ * @param canRelease Homeward controls this phone although it is in no family.
+ * @param release the screen that gives up that control.
+ */
 @Composable
-fun SetUpFlow() {
+fun SetUpFlow(canRelease: Boolean, release: @Composable () -> Unit) {
     var step by rememberSaveable { mutableStateOf(Step.CHOOSE) }
     BackHandler(step != Step.CHOOSE) { step = Step.CHOOSE }
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -43,7 +48,12 @@ fun SetUpFlow() {
                 Body(stringResource(R.string.setup_text))
                 PrimaryButton(stringResource(R.string.setup_join), { step = Step.JOIN })
                 SecondaryButton(stringResource(R.string.setup_create), { step = Step.CREATE })
+                if (canRelease) {
+                    Notice(stringResource(R.string.setup_still_managed))
+                    SecondaryButton(stringResource(R.string.guard_release_link), { step = Step.RELEASE }, danger = true)
+                }
             }
+            Step.RELEASE -> release()
             Step.CREATE -> CreateFamily()
             Step.JOIN -> JoinFamily()
         }

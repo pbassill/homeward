@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.contract.GuardHealth
 import io.github.pbassill.homeward.contract.Navigator
+import io.github.pbassill.homeward.core.protocol.StatusProblem
 import io.github.pbassill.homeward.guard.GuardSetup
 import io.github.pbassill.homeward.guard.ManualSetting
 import io.github.pbassill.homeward.guard.SetupState
@@ -54,13 +55,14 @@ private fun Overview(setup: GuardSetup, navigator: Navigator) {
         when {
             state.released -> {
                 Notice(stringResource(R.string.guard_released_text))
-                PrimaryButton(stringResource(R.string.guard_release_title), { navigator.open(GuardRoutes.RELEASE) })
+                Notice(stringResource(R.string.guard_released_still_in_family), NoticeKind.PROBLEM)
+                PrimaryButton(stringResource(R.string.guard_release_leave), { navigator.open(GuardRoutes.RELEASE) })
             }
             !health.deviceOwner -> Notice(stringResource(R.string.guard_not_owner), NoticeKind.PROBLEM)
             else -> {
                 Body(stringResource(R.string.guard_parents_text))
                 Internet(health, state)
-                Steps(state, navigator)
+                Steps(state, StatusProblem.WEB_FILTER_UNCONFIRMED !in health.problems, navigator)
                 ProblemList(health)
                 PrimaryButton(
                     stringResource(R.string.guard_check_again),
@@ -91,11 +93,11 @@ private fun Internet(health: GuardHealth, state: SetupState) {
 }
 
 @Composable
-private fun Steps(state: SetupState, navigator: Navigator) {
+private fun Steps(state: SetupState, browserChecked: Boolean, navigator: Navigator) {
     SectionTitle(stringResource(R.string.guard_steps))
     Step(R.string.guard_recovery_title, state.recoverySaved) { navigator.open(GuardRoutes.RECOVERY) }
     Step(R.string.guard_manual_title, state.manualDone.containsAll(ManualSetting.entries)) { navigator.open(GuardRoutes.MANUAL) }
-    Step(R.string.guard_browser_title, state.browserCheck != null) { navigator.open(GuardRoutes.BROWSER) }
+    Step(R.string.guard_browser_title, browserChecked) { navigator.open(GuardRoutes.BROWSER) }
     Step(R.string.guard_lockdown_title, state.lockedDown) { navigator.open(GuardRoutes.LOCK_DOWN) }
 }
 

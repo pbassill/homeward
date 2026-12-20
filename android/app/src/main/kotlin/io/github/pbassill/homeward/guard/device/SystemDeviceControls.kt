@@ -1,5 +1,6 @@
 package io.github.pbassill.homeward.guard.device
 
+import android.app.NotificationManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -10,9 +11,13 @@ import android.location.LocationManager
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.UserManager
+import androidx.core.net.toUri
 import io.github.pbassill.homeward.Logs
+import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.contract.DeviceOwnership
 import io.github.pbassill.homeward.guard.AdminReceiver
+import io.github.pbassill.homeward.guard.policy.BrowserPolicy
+import io.github.pbassill.homeward.link.LinkService
 
 /**
  * [DeviceControls] on a real phone. Each function reads back what Android says afterwards, and answers with
@@ -99,14 +104,47 @@ class SystemDeviceControls(private val context: Context, private val ownership: 
         false
     }
 
-    override fun installedApps(): Set<String> {
-        val launchable = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        // Both flags, because before the first unlock Android leaves most apps out.
-        val flags = PackageManager.MATCH_DIRECT_BOOT_AWARE or PackageManager.MATCH_DIRECT_BOOT_UNAWARE
-        return packages.queryIntentActivities(launchable, PackageManager.ResolveInfoFlags.of(flags.toLong()))
+    override fun installedApps(): Set<String> = addedAppsFor(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER))
+
+    override fun browsers(): Set<String> = addedAppsFor(
+        Intent(Intent.ACTION_VIEW, "https://example.com/".toUri()).addCategory(Intent.CATEGORY_BROWSABLE),
+    ) - BrowserPolicy.VANADIUM
+
+    private fun addedAppsFor(intent: Intent): Set<String> {
+        // Both direct boot flags, because before the first unlock Android leaves most apps out.
+        val flags = PackageManager.MATCH_DIRECT_BOOT_AWARE or PackageManager.MATCH_DIRECT_BOOT_UNAWARE or PackageManager.MATCH_ALL
+        return packages.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(flags.toLong()))
             .map { it.activityInfo.applicationInfo }
             .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 && it.packageName != self }
             .mapTo(sortedSetOf()) { it.packageName }
+    }
+
+    override fun setSuspended(packageName: String, on: Boolean) = ensure(
+        "switching an app off or on",
+        isRight = { policy.isPackageSuspended(admin, packageName) == on },
+        change = { policy.setPackagesSuspended(admin, arrayOf(packageName), on) },
+    )
+
+    override fun versionOf(packageName: String): String? = try {
+        packages.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0)).versionName.orEmpty()
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    override fun setLockScreenNotice(on: Boolean): Boolean {
+        val text = if (on) context.getString(R.string.managed_banner) else null
+        return ensure(
+            "the line on the lock screen",
+            isRight = { policy.deviceOwnerLockScreenInfo?.toString() == text },
+            change = { policy.setDeviceOwnerLockScreenInfo(admin, text) },
+        )
+    }
+
+    override fun isManagedNoticeVisible() = check("our own notification") {
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        // No channel yet means that the service has not started, which is for others to report.
+        val hidden = notifications.getNotificationChannel(LinkService.CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+        notifications.areNotificationsEnabled() && !hidden
     }
 
     override fun setAppSettings(packageName: String, settings: Map<String, Any>) = ensure(

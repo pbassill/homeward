@@ -38,6 +38,8 @@ import kotlinx.coroutines.launch
 
 private fun titleOf(setting: ManualSetting): Pair<Int, Int> = when (setting) {
     ManualSetting.SCREEN_LOCK -> R.string.guard_manual_lock to R.string.guard_manual_lock_text
+    ManualSetting.LOCK_SOUND_OFF -> R.string.guard_manual_lock_sound to R.string.guard_manual_lock_sound_text
+    ManualSetting.NETWORK_LOCATION -> R.string.guard_manual_location to R.string.guard_manual_location_text
     ManualSetting.NO_DURESS_PIN -> R.string.guard_manual_duress to R.string.guard_manual_duress_text
     ManualSetting.AUTO_REBOOT -> R.string.guard_manual_reboot to R.string.guard_manual_reboot_text
     ManualSetting.WIFI_STAYS_ON -> R.string.guard_manual_wifi to R.string.guard_manual_wifi_text

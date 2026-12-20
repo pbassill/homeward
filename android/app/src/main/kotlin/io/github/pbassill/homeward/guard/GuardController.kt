@@ -76,9 +76,11 @@ class GuardController(
     private var resolverDown = false
     private var failedLooks = 0
 
-    private val healthState = MutableStateFlow(GuardHealth(device.isDeviceOwner(), filter = null, policyVersion = 0, problems = emptySet()))
+    private val healthState = MutableStateFlow(
+        GuardHealth(device.isDeviceOwner(), filter = null, policyVersion = 0, problems = emptySet(), released = isReleased),
+    )
     override val health = healthState.asStateFlow()
-    private val setupState = MutableStateFlow(SetupState())
+    private val setupState = MutableStateFlow(SetupState(released = isReleased))
     override val setup = setupState.asStateFlow()
 
     /** Read for each DNS question. Until the rules are known the internet is off, for that moment only. */
@@ -87,10 +89,20 @@ class GuardController(
         private set
 
     private val saved get() = store.value.value
+    private val isReleased get() = saved.release == ReleaseProgress.DONE
+
+    /**
+     * A child's phone, or one that was set up as one and has lost its family, perhaps because a file was damaged.
+     * Losing the family must not lift the rules, nor take away the way to lift them.
+     */
+    private val isChilds: Boolean
+        get() = when (val info = family.info.value) {
+            null -> (saved.policy != null || saved.recovery != null) && device.isDeviceOwner()
+            else -> info.self.role == Role.CHILD
+        }
 
     /** Only a child phone that its parents have not released is controlled. */
-    private val active: Boolean
-        get() = family.info.value?.self?.role == Role.CHILD && saved.release == ReleaseProgress.NONE
+    private val active: Boolean get() = isChilds && saved.release == ReleaseProgress.NONE
 
     override suspend fun apply(policy: Policy): ApplyResult = locked {
         if (!active) return@locked ApplyResult.FAILED
@@ -154,17 +166,22 @@ class GuardController(
 
     override suspend fun lockDown(): Boolean = locked {
         if (!active || !saved.recoverySaved) return@locked false
-        store.update { it.copy(lockedDown = true) }
+        store.update { it.copy(lockedDown = true, updatesUntil = null) }
         look(full = true)
         StatusProblem.NOT_LOCKED_DOWN !in provisionProblems
     }
 
     override suspend fun undoLockDown(code: String): CodeResult = locked {
         checkCode(code)?.let { return@locked CodeResult.Wrong(it) }
-        val kept = store.update { it.copy(lockedDown = false) }
+        // Without the installs, a computer could connect but not install the new version.
+        val kept = store.update { it.copy(lockedDown = false, updatesUntil = clock.now() + UPDATES_MILLIS) }
         look(full = true)
-        if (kept && !device.hasRestriction(Protections.DEBUGGING)) CodeResult.Right else CodeResult.Failed
+        val open = !device.hasRestriction(Protections.DEBUGGING) && !device.hasRestriction(Protections.INSTALLS)
+        if (kept && open) CodeResult.Right else CodeResult.Failed
     }
+
+    /** Null once it is over. A clock that was put back does not make it longer. */
+    private fun updatesUntil(now: Long): Long? = saved.updatesUntil?.takeIf { it - now in 1..UPDATES_MILLIS }
 
     /**
      * One at a time, and off the main thread, because most of this waits for the system. Once begun it finishes,
@@ -180,7 +197,14 @@ class GuardController(
         if (!active || !device.isDeviceOwner()) return report()
         val policy = usablePolicy()
         val now = clock.now()
-        val decision = decide(policy, now)
+        val updatesUntil = updatesUntil(now)
+        val decision = decide(policy, now).let { rules ->
+            if (updatesUntil == null) {
+                rules
+            } else {
+                rules.copy(installsAllowed = true, nextLook = listOfNotNull(rules.nextLook, updatesUntil).min())
+            }
+        }
         val web = decideWeb(policy, saved.lastGoodSites?.toList())
         val strict = web.list.takeIf { policy?.strictDns == true }
         dnsRules = DnsRules(internetOn = decision.mode == TunnelMode.FILTER, onlyThese = strict)
@@ -207,11 +231,19 @@ class GuardController(
     private fun applySites(sites: WebAllowList) {
         val inBrowser = device.isInstalled(BrowserPolicy.VANADIUM) &&
             device.setAppSettings(BrowserPolicy.VANADIUM, BrowserPolicy.forBrowser(sites))
-        val inApps = device.installedApps().minus(BrowserPolicy.VANADIUM)
-            .map { device.setAppSettings(it, BrowserPolicy.forApps(sites)) }.all { it }
+        val others = device.browsers()
+        val inApps = (device.installedApps() + others).minus(BrowserPolicy.VANADIUM).map { app ->
+            val forApp = BrowserPolicy.forApps(sites)
+            device.setAppSettings(app, if (app in others) forApp + BrowserPolicy.forBrowser(sites) else forApp)
+        }.all { it }
+        // Nobody has checked that any other browser obeys the list, so it may not be opened at all.
+        others.forEach { device.setSuspended(it, true) }
         val done = inBrowser && inApps
         sitesApplied = sites.takeIf { done }
-        webProblems = if (done) emptySet() else setOf(StatusProblem.WEB_FILTER_NOT_APPLIED)
+        webProblems = buildSet {
+            if (!done) add(StatusProblem.WEB_FILTER_NOT_APPLIED)
+            if (others.isNotEmpty()) add(StatusProblem.OTHER_BROWSER_INSTALLED)
+        }
     }
 
     /** While something is wrong, looks again soon, then less and less often. Otherwise at the next change. */
@@ -254,7 +286,7 @@ class GuardController(
         vpnProblemsNow = vpnProblems
         changesAt = until
         val owner = device.isDeviceOwner()
-        val child = family.info.value?.self?.role == Role.CHILD
+        val child = isChilds
         val found = when {
             !child -> emptySet()
             !owner -> setOf(StatusProblem.NOT_DEVICE_OWNER)
@@ -266,27 +298,35 @@ class GuardController(
                 if (refusedPolicy || saved.policy != usablePolicy()) add(StatusProblem.POLICY_INVALID)
                 if (resolverDown) add(StatusProblem.DNS_RESOLVER_UNREACHABLE)
                 if (!saved.recoverySaved) add(StatusProblem.RECOVERY_CODE_NOT_SAVED)
-                if (saved.browserCheck == null) add(StatusProblem.WEB_FILTER_UNCONFIRMED)
+                // What was seen of one version says nothing about the next.
+                val checked = saved.browserCheck
+                if (checked == null || checked.browserVersion != device.versionOf(BrowserPolicy.VANADIUM)) {
+                    add(StatusProblem.WEB_FILTER_UNCONFIRMED)
+                }
             }
         }
         if (child) ownedProblems.forEach { problems.set(it, it in found) }
         val filter = if (child && owner) modes.state() else null
-        healthState.value = GuardHealth(owner, filter, saved.policy?.version ?: 0, found)
+        healthState.value = GuardHealth(owner, filter, saved.policy?.version ?: 0, found, isReleased)
         setupState.value = SetupState(
             active = active && owner,
             recoverySaved = saved.recoverySaved,
             browserCheck = saved.browserCheck,
             manualDone = saved.manualDone,
             lockedDown = saved.lockedDown && StatusProblem.NOT_LOCKED_DOWN !in provisionProblems,
-            released = saved.release == ReleaseProgress.DONE,
+            released = isReleased,
+            canRelease = child && owner && saved.recovery != null,
             internetChangesAt = until,
-            installsOpenUntil = saved.policy?.installsUntil?.takeIf { it > clock.now() },
+            installsOpenUntil = listOfNotNull(
+                saved.policy?.installsUntil?.takeIf { it > clock.now() }, updatesUntil(clock.now()),
+            ).maxOrNull(),
         )
     }
 
     private companion object {
         const val FIRST_RETRY_MILLIS = 30_000L
         const val LONGEST_RETRY_MILLIS = 15 * 60_000L
+        const val UPDATES_MILLIS = 30 * 60_000L
 
         /**
          * The guard alone raises and clears these. Others belong to the link, the SOS or location. The guard also
@@ -318,6 +358,8 @@ class GuardController(
             StatusProblem.WEB_LIST_TOO_LONG,
             StatusProblem.INSTALL_BLOCK_NOT_APPLIED,
             StatusProblem.BATTERY_OPTIMISED,
+            StatusProblem.MANAGED_NOTICE_HIDDEN,
+            StatusProblem.OTHER_BROWSER_INSTALLED,
         )
     }
 }

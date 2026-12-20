@@ -2,7 +2,10 @@ package io.github.pbassill.homeward.guard
 
 import kotlinx.coroutines.flow.StateFlow
 
-/** @property internetChangesAt when the internet next goes on or off by itself. */
+/**
+ * @property internetChangesAt when the internet next goes on or off by itself.
+ * @property canRelease whether there is control to give up, and a code to do it with. It can be so without a family.
+ */
 data class SetupState(
     val active: Boolean = false,
     val recoverySaved: Boolean = false,
@@ -12,6 +15,7 @@ data class SetupState(
     val released: Boolean = false,
     val internetChangesAt: Long? = null,
     val installsOpenUntil: Long? = null,
+    val canRelease: Boolean = false,
 )
 
 sealed interface CodeResult {

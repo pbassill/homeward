@@ -87,6 +87,22 @@ class DnsFilterTest {
     }
 
     @Test
+    fun `strict DNS does not keep the phone from finding out where it is`() = runTest {
+        val strict = DnsRules(internetOn = true, onlyThese = WebAllowList(listOf("example.org"), emptyList()))
+        val names = listOf("gs-loc.apple.grapheneos.org", "gs-loc.apple.com", "samsung.psds.grapheneos.org", "supl.grapheneos.org", "time.grapheneos.org")
+        for (name in names) {
+            rules = strict
+            assertEquals(name, DnsMessage.RCODE_OK, parsed(ask(filter(), DnsPackets.query(name))).rcode)
+            rules = strict.copy(internetOn = false)
+            assertEquals(name, DnsMessage.RCODE_REFUSED, parsed(ask(filter(), DnsPackets.query(name))).rcode)
+        }
+        rules = strict
+        for (name in listOf("apple.com", "grapheneos.org", "google.com")) {
+            assertEquals(name, DnsMessage.RCODE_NXDOMAIN, parsed(ask(filter(), DnsPackets.query(name))).rcode)
+        }
+    }
+
+    @Test
     fun `records that could get round the filter are said not to exist`() = runTest {
         val filter = filter()
         for (type in listOf(DnsMessage.TYPE_HTTPS, DnsWire.TYPE_SVCB, DnsWire.TYPE_ANY)) {

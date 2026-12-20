@@ -122,8 +122,8 @@ class ModeSwitcherTest {
     }
 
     @Test
-    fun `our own app is outside the tunnel in both modes`() {
-        for (mode in TunnelMode.entries) assertEquals(listOf("own.app"), TunnelSpec.of(mode, "own.app").excluded)
+    fun `our own app is outside the tunnel in both modes, and besides it only what finds the phone indoors`() {
+        for (mode in TunnelMode.entries) assertEquals(listOf("own.app", "app.grapheneos.networklocation"), TunnelSpec.of(mode, "own.app").excluded)
     }
 
     @Test

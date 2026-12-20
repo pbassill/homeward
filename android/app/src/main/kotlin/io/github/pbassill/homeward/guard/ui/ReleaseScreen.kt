@@ -82,9 +82,12 @@ private fun Released(leftOver: Boolean) {
     } else {
         Notice(stringResource(R.string.guard_released_text))
     }
+    val family by LocalGraph.current.family.info.collectAsStateWithLifecycle()
+    if (family == null) return Body(stringResource(R.string.guard_release_uninstall))
+    Notice(stringResource(R.string.guard_released_still_in_family), NoticeKind.PROBLEM)
     Body(stringResource(R.string.guard_release_next))
     if (failed) Notice(stringResource(R.string.guard_release_leave_failed), NoticeKind.PROBLEM)
-    SecondaryButton(stringResource(R.string.guard_release_leave), { asking = true }, danger = true)
+    PrimaryButton(stringResource(R.string.guard_release_leave), { asking = true })
     if (asking) {
         ConfirmDialog(
             stringResource(R.string.guard_release_leave),

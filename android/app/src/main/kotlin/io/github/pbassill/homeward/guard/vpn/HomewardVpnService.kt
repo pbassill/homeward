@@ -91,7 +91,7 @@ class HomewardVpnService : VpnService() {
             .allowFamily(OsConstants.AF_INET)
             .allowFamily(OsConstants.AF_INET6)
             .setConfigureIntent(openApp())
-        spec.excluded.forEach(builder::addDisallowedApplication)
+        spec.excluded.forEach { builder.leaveOut(it) }
         spec.addresses.forEach { builder.addAddress(it.address, it.prefix) }
         spec.dnsServers.forEach(builder::addDnsServer)
         spec.routes.forEach { builder.addRoute(it.address, it.prefix) }
@@ -102,6 +102,15 @@ class HomewardVpnService : VpnService() {
     } catch (e: RuntimeException) {
         Logs.warn("could not open the tunnel", e)
         null
+    }
+
+    /** Any other app than our own may be missing from this phone. */
+    private fun Builder.leaveOut(app: String) {
+        try {
+            addDisallowedApplication(app)
+        } catch (e: PackageManager.NameNotFoundException) {
+            if (app == packageName) throw e
+        }
     }
 
     private fun goForeground() {

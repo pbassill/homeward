@@ -84,8 +84,8 @@ object GuardFeature : Feature {
     override fun onProcessStart(context: Context, graph: Graph) {
         watchPackages(context, graph)
         graph.scope.launch {
-            // Runs at once for a child phone, and again when a phone has just been paired.
-            graph.family.info.map { it?.self?.role == Role.CHILD }.distinctUntilChanged().collect { if (it) graph.guard.recheck() }
+            // Runs at once, and again when a phone has just been paired. The guard itself knows whether this is a child's.
+            graph.family.info.map { it?.self?.role }.distinctUntilChanged().collect { graph.guard.recheck() }
         }
         graph.scope.launch {
             // In case an alarm is late or lost. It costs nothing while the phone sleeps.
