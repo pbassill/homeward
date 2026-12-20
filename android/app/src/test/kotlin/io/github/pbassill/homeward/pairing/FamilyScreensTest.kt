@@ -24,6 +24,7 @@ import io.github.pbassill.homeward.contract.Navigator
 import io.github.pbassill.homeward.contract.Peer
 import io.github.pbassill.homeward.contract.fakes.FakeFamily
 import io.github.pbassill.homeward.contract.fakes.FakeGraph
+import io.github.pbassill.homeward.contract.fakes.staysLoud
 import io.github.pbassill.homeward.core.encoding.Ids
 import io.github.pbassill.homeward.core.protocol.Role
 import io.github.pbassill.homeward.ui.HomewardTheme
@@ -159,6 +160,9 @@ class FamilyScreensTest {
         graph.family.change(Role.CHILD, added = false)
         runCurrent()
         assertEquals(2, said().size)
+        val shown = notices.activeNotifications.map { it.notification }
+        assertTrue(shown.all(::staysLoud))
+        assertEquals("each on its own", 2, shown.map { it.group }.toSet().size)
         assertTrue(said().any { it.startsWith("Phone 5 was removed by Parent 1") })
         graph.family.acknowledge(checkNotNull(graph.family.info.value).changes)
         runCurrent()

@@ -19,6 +19,7 @@ import io.github.pbassill.homeward.contract.Incoming
 import io.github.pbassill.homeward.contract.Message
 import io.github.pbassill.homeward.contract.Navigator
 import io.github.pbassill.homeward.contract.fakes.FakeLink
+import io.github.pbassill.homeward.contract.fakes.staysLoud
 import io.github.pbassill.homeward.core.encoding.Ids
 import io.github.pbassill.homeward.core.policy.Policy
 import io.github.pbassill.homeward.core.policy.Schedule
@@ -140,6 +141,13 @@ class ChildTest {
         assertNull(shadowOf(app).nextStartedService)
     }
 
+    @Test
+    fun `no number of messages pushes the SOS button off the screen`() {
+        graph.messages.messages.value = List(6) { message("Message $it") }
+        show()
+        compose.onNodeWithText(app.getString(R.string.child_sos)).assertIsDisplayed()
+    }
+
     // Internet
 
     private val london = ZoneId.of("Europe/London")
@@ -182,10 +190,23 @@ class ChildTest {
         MessageNotices(app, graph).onBroadcast(incoming(message))
         val shown = notices.activeNotifications.single()
         assertEquals("Dinner is ready", shown.notification.extras.getString("android.text"))
-        assertNull("it may sound", shown.notification.group)
+        assertTrue("it may sound", staysLoud(shown.notification))
         graph.messages.messages.value = listOf(message.copy(seenHere = true))
         app.pass(1)
         assertEquals(0, notices.activeNotifications.size)
+    }
+
+    @Test
+    fun `a message sounds although another is still showing`() {
+        graph.clock.wall = START
+        MessageNotices(app, graph).run {
+            onBroadcast(incoming(message()))
+            onBroadcast(incoming(message("Time to come in")))
+        }
+        val shown = notices.activeNotifications.map { it.notification }
+        assertEquals(2, shown.size)
+        assertTrue(shown.all(::staysLoud))
+        assertEquals("each on its own", 2, shown.map { it.group }.toSet().size)
     }
 
     @Test

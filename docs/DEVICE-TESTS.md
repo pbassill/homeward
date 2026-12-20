@@ -207,6 +207,7 @@ SOS: for those tests tell the other parent first, and end it from a parent's pho
 | # | Do this | You should see |
 | - | - | - |
 | 11.1 | Lock a parent's phone, set it to silent, turn Do Not Disturb on, and start a drill on the child's phone. | It sounds aloud and the alert covers the lock screen. Press the power button without answering: the display comes on again within half a minute. If not, look at the health check in Homeward, then do this again. |
+| 11.1a | Let the family's phones show a message or two, and do not clear them. Then do 11.1 again. | The same. Android 16 silences an app's second notification unless the app takes care, so this is worth a look. |
 | 11.2 | Restart a parent's phone and do not enter the PIN. Start a drill. | It sounds the siren, and the lock screen says to unlock the phone because it could be an SOS. It cannot say who or where. Press Unlock and enter the PIN: the alert opens, and the siren goes on until you answer it. **This one matters: if the phone stays silent, report it.** |
 | 11.2a | Do 11.2 again, and press "I'm OK" on the child's phone instead. | The same siren. It stops when you unlock the phone, because then Homeward can see that it is not an SOS. |
 | 11.3 | Look for the 999 button in the alert. | A drill says that there is none. The button itself is **not tested**: do not try it, because one wrong press would ring 999. |
@@ -243,7 +244,8 @@ the tests above. "Partly" means that the rest of that test still needs a phone.
 | The SOS goes on after a restart, before the PIN. Whether sound and video come back before the PIN is written down, not judged. After the PIN they must | 9.5, partly |
 | When a parent ends the SOS, the camera and the microphone stop | 11.5, partly |
 | The recovery code takes Homeward off. No restriction and no always-on VPN is left, other apps connect, and Homeward can be uninstalled | 7.8; 7.6, 7.7, 7.9 and 7.11, partly |
-| On a parent's phone that is locked with a PIN, a drill sounds the siren on the alarm channel and covers the lock screen. If the display is turned off before anybody answers, it comes on again. Answering stops the siren | 11.1, partly |
+| Two messages on a child's phone: Android 16 silences neither for being one of several | 5.4 and 11.1a, partly |
+| On a parent's phone that is locked with a PIN, with another notice of Homeward showing, a drill sounds the siren on the alarm channel and covers the lock screen. If the display is turned off before anybody answers, it comes on again. Answering stops the siren, and in Do Not Disturb the sound of the notification as well | 11.1 and 11.1a, partly |
 | Android has a dialler for the button in the alert. The test only asks which app would open, for an ordinary number kept for drama. It opens no dialler and calls nobody | 11.3, partly |
 
 All of this still needs a real phone:

@@ -14,6 +14,7 @@ import io.github.pbassill.homeward.contract.Alert
 import io.github.pbassill.homeward.contract.Clock
 import io.github.pbassill.homeward.contract.Family
 import io.github.pbassill.homeward.contract.Notices
+import io.github.pbassill.homeward.contract.byItself
 import io.github.pbassill.homeward.contract.joinedAfter
 import io.github.pbassill.homeward.core.geo.OsGrid
 import io.github.pbassill.homeward.parent.Routes
@@ -29,7 +30,7 @@ class AlertNotices(private val app: Context, private val family: Family, private
     private val power = app.getSystemService(PowerManager::class.java)
     private val lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "homeward:alert").apply { setReferenceCounted(false) }
     private val shown = HashMap<String, String>()
-    private val insisting = HashSet<String>()
+    private var loopStoppedAt: Long? = null
     private val askedForScreen = HashMap<String, Long>()
     private val quiet = DoNotDisturb(manager)
 
@@ -78,28 +79,70 @@ class AlertNotices(private val app: Context, private val family: Family, private
         val place = if (acknowledged) placeText(alert) else null
         val content = "$title|$text|$place|$insistent"
         val anew = !acknowledged && screenWasMissed(alert.key)
-        if (!anew && shown[alert.key] == content && isShowing(alert.key)) return
+        val insists = insistent && !acknowledged
+        val soundAgain = insists && loopWasStopped()
+        if (!anew && !soundAgain && shown[alert.key] == content && isShowing(alert.key)) return
 
         val public = builder(title, text, alert, acknowledged).build()
         val builder = builder(title, listOfNotNull(text, place).joinToString("\n"), alert, acknowledged)
             .setPublicVersion(public)
             .setVisibility(if (acknowledged) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC)
         if (!acknowledged) builder.setFullScreenIntent(open(alert, dial = false), true)
-        val insists = insistent && !acknowledged
         // Do Not Disturb may come on while the siren runs, and then this notice has to begin to sound.
-        if (insists && alert.key !in insisting) builder.setOnlyAlertOnce(false)
-        if (insists) insisting += alert.key else insisting -= alert.key
+        if (insists) builder.setOnlyAlertOnce(false)
         val notice = builder.build()
         if (insists) notice.flags = notice.flags or Notification.FLAG_INSISTENT
+        if (!insists) stopLoop(alert.key)
         if (anew) manager.cancel(alert.key, ONGOING)
         manager.notify(alert.key, ONGOING, notice)
+        if (soundAgain) loopStoppedAt = null
+        if (acknowledged) manager.cancel(alert.key, SUMMARY) else keepTogether(alert.key, open(alert, dial = false))
         shown[alert.key] = content
     }
 
     /**
-     * Android opens the screen of a notification once, when it first appears, and not at all if its own interface is
-     * just then starting again. So while nobody has answered and the display is dark, the notification is taken away
-     * and shown anew. Says whether it is time for that, and remembers when it was.
+     * Android goes on repeating the sound of an insistent notification when an update takes the flag away. Only its
+     * removal stops it. Asks Android and not this object, which may be younger than the notification.
+     */
+    private fun stopLoop(key: String) {
+        val insists = manager.activeNotifications.any {
+            it.id == ONGOING && it.tag == key && it.notification.flags and Notification.FLAG_INSISTENT != 0
+        }
+        if (!insists) return
+        manager.cancel(key, ONGOING)
+        loopStoppedAt = clock.elapsed()
+    }
+
+    /**
+     * There is one such sound for the whole phone. If it belonged to an alert that is over or answered, another alert
+     * has to begin it again. Not at once: Android mutes an app that sounds twice within a second.
+     */
+    private fun loopWasStopped(): Boolean = loopStoppedAt?.let { clock.elapsed() - it >= SOUND_AGAIN_MILLIS } == true
+
+    /**
+     * An empty summary makes the group of one alert complete, so that Android does not bundle it with our other
+     * notifications. Otherwise it would take the banner off the screen of an unlocked phone after three seconds.
+     * Android shows no summary that has only one notification under it. Removing it removes what is left of the group.
+     */
+    private fun keepTogether(key: String, open: PendingIntent) {
+        if (manager.activeNotifications.any { it.id == SUMMARY && it.tag == key }) return
+        val summary = Notification.Builder(app, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notice)
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .byItself(key)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+        manager.notify(key, SUMMARY, summary.build())
+    }
+
+    /**
+     * Android opens the screen of a notification only when it first appears. Somebody may turn the display off without
+     * answering, and Android's own interface may be starting again just when the alert comes. So while nobody has
+     * answered and the display is dark, the notification is taken away and shown anew. Says whether it is time for
+     * that, and remembers when it was.
      */
     private fun screenWasMissed(key: String): Boolean {
         val now = clock.elapsed()
@@ -127,20 +170,24 @@ class AlertNotices(private val app: Context, private val family: Family, private
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(open)
             .setFullScreenIntent(open, true)
+            .byItself(SEALED)
             .setOngoing(true)
             // Do Not Disturb may come on while the siren runs, and then this notice has to begin to sound.
             .setOnlyAlertOnce(!insistent)
             .setColor(SOS_COLOUR)
             .build()
-        if (insistent) notice.flags = notice.flags or Notification.FLAG_INSISTENT
+        if (insistent) notice.flags = notice.flags or Notification.FLAG_INSISTENT else stopLoop(SEALED)
         if (anew) manager.cancel(SEALED, ONGOING)
         manager.notify(SEALED, ONGOING, notice)
+        keepTogether(SEALED, open)
         sealedShown = insistent
     }
 
     override fun hideSealed() {
         if (sealedShown == null) return
+        stopLoop(SEALED)
         manager.cancel(SEALED, ONGOING)
+        manager.cancel(SEALED, SUMMARY)
         sealedShown = null
         askedForScreen -= SEALED
     }
@@ -158,7 +205,7 @@ class AlertNotices(private val app: Context, private val family: Family, private
             .setWhen(alert.startedAt ?: alert.receivedAt)
             .setShowWhen(true)
             .setColor(if (alert.drill) DRILL_COLOUR else SOS_COLOUR)
-        if (acknowledged) builder.setSilentUpdate()
+        if (acknowledged) builder.setSilentUpdate() else builder.byItself(alert.key)
         builder.addAction(Notification.Action.Builder(null, app.getString(R.string.alert_open), open(alert, dial = false)).build())
         if (!alert.drill) {
             builder.addAction(Notification.Action.Builder(null, app.getString(R.string.alert_dial), open(alert, dial = true)).build())
@@ -172,9 +219,10 @@ class AlertNotices(private val app: Context, private val family: Family, private
     override fun isShowing(key: String): Boolean = manager.activeNotifications.any { it.id == ONGOING && it.tag == key }
 
     override fun ended(alert: Alert, byThisPhone: Boolean, quietly: Boolean) {
+        stopLoop(alert.key)
         manager.cancel(alert.key, ONGOING)
+        manager.cancel(alert.key, SUMMARY)
         shown -= alert.key
-        insisting -= alert.key
         askedForScreen -= alert.key
         if (byThisPhone) return
         val by = if (alert.endedBy == alert.child) {
@@ -195,7 +243,8 @@ class AlertNotices(private val app: Context, private val family: Family, private
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )
-        if (quietly) builder.setGroup(SEEN_GROUP).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+        // Not the group of the alert, which is being removed.
+        if (quietly) builder.setSilentUpdate() else builder.byItself("over:${alert.key}")
         manager.notify(alert.key, OVER, builder.build())
     }
 
@@ -239,8 +288,10 @@ class AlertNotices(private val app: Context, private val family: Family, private
         const val CHANNEL_OVER = "alert-over"
         val ONGOING = Notices.PARENT.first
         val OVER = ONGOING + 1
+        val SUMMARY = ONGOING + 2
         private const val SEALED = "sealed"
         private const val SCREEN_AGAIN_MILLIS = 20_000L
+        private const val SOUND_AGAIN_MILLIS = 2_000L
         private const val SEEN_GROUP = "alert-seen"
         private const val SOS_COLOUR = 0xFFB3261E.toInt()
         private const val DRILL_COLOUR = 0xFF1F4E79.toInt()

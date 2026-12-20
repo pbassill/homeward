@@ -10,6 +10,7 @@ import io.github.pbassill.homeward.contract.Graph
 import io.github.pbassill.homeward.contract.Incoming
 import io.github.pbassill.homeward.contract.Message
 import io.github.pbassill.homeward.contract.Notices
+import io.github.pbassill.homeward.contract.byItself
 import io.github.pbassill.homeward.contract.relayNow
 import io.github.pbassill.homeward.core.protocol.Payload
 import io.github.pbassill.homeward.core.protocol.Role
@@ -67,7 +68,7 @@ class MessageNotices(private val context: Context, private val graph: Graph) {
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
         // The platform builder has no setSilent. Only the summary of this group may sound, and it has none.
-        if (!loud) notice.setGroup("quiet").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+        if (loud) notice.byItself(id) else notice.setGroup("quiet").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         manager.notify(id, NOTICE, notice.build())
     }
 

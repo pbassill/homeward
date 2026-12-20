@@ -11,6 +11,7 @@ import io.github.pbassill.homeward.contract.DISAGREE_MILLIS
 import io.github.pbassill.homeward.contract.Family
 import io.github.pbassill.homeward.contract.Incoming
 import io.github.pbassill.homeward.contract.Notices
+import io.github.pbassill.homeward.contract.byItself
 import io.github.pbassill.homeward.contract.Peer
 import io.github.pbassill.homeward.core.protocol.Payload
 import io.github.pbassill.homeward.core.protocol.Role
@@ -79,8 +80,8 @@ class MessageNotices(
         val name = child.name ?: app.getString(R.string.alert_unknown_child)
         val title = app.getString(if (isCode) R.string.parent_notice_code else R.string.parent_notice_browser, name)
         val text = app.getString(if (isCode) R.string.parent_notice_code_text else R.string.parent_notice_browser_text)
-        val notice = builder(CHANGES, title, text, Routes.HOME).setWhen(clock.now()).build()
-        manager.notify("${warning.name}:${child.id}", CHANGE_ID, notice)
+        val key = "${warning.name}:${child.id}"
+        manager.notify(key, CHANGE_ID, builder(CHANGES, title, text, Routes.HOME).setWhen(clock.now()).byItself(key).build())
     }
 
     private fun builder(channel: String, title: String, text: String, route: String): Notification.Builder =
@@ -98,7 +99,7 @@ class MessageNotices(
             )
 
     private fun post(incoming: Incoming, channel: String, title: String, text: String, route: String, id: Int) {
-        val builder = builder(channel, title, text, route).setWhen(incoming.receivedAt)
+        val builder = builder(channel, title, text, route).setWhen(incoming.receivedAt).byItself(incoming.id)
         // A phone that was off, or has only just joined, receives old messages. Show them without a sound.
         if (relayNow() - incoming.receivedAt > FRESH_MILLIS) {
             builder.setGroup("parent-old").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)

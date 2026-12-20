@@ -14,6 +14,7 @@ import io.github.pbassill.homeward.R
 import io.github.pbassill.homeward.contract.Alert
 import io.github.pbassill.homeward.contract.fakes.FakeClock
 import io.github.pbassill.homeward.contract.fakes.FakeFamily
+import io.github.pbassill.homeward.contract.fakes.staysLoud
 import io.github.pbassill.homeward.core.encoding.Ids
 import io.github.pbassill.homeward.core.protocol.Role
 import org.junit.Assert.assertEquals
@@ -40,7 +41,14 @@ class AlertPhoneTest {
     private val notices = AlertNotices(context, family, clock)
     private val alert = Alert(Ids.random(), child.id, 1_000, 1_000, locations = listOf(loc(2_000)))
 
-    private fun shown(): Notification = manager.activeNotifications.single().notification
+    private fun active(summary: Boolean) =
+        manager.activeNotifications.filter { (it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) == summary }
+
+    private fun summaries() = active(summary = true)
+
+    private fun shownFor(key: String?) = active(summary = false).single { key == null || it.tag == key }
+
+    private fun shown(): Notification = shownFor(null).notification
 
     private fun Notification.text() = extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
 
@@ -51,6 +59,7 @@ class AlertPhoneTest {
         notices.show(alert, acknowledged = false, insistent = false)
         val notice = shown()
         assertNotNull(notice.fullScreenIntent)
+        assertTrue("another notice of ours may be showing", staysLoud(notice))
         assertEquals(Notification.CATEGORY_ALARM, notice.category)
         assertEquals(AlertNotices.CHANNEL, notice.channelId)
         assertTrue(notice.flags and Notification.FLAG_ONGOING_EVENT != 0)
@@ -63,9 +72,53 @@ class AlertPhoneTest {
     /** Whether the next call asks Android for the screen anew, which it does only for a notification that was not there. */
     private fun asksAgain(after: Long, show: () -> Unit): Boolean {
         clock.advance(after)
-        val before = manager.activeNotifications.single().notification
+        val before = shown()
         show()
-        return manager.activeNotifications.single().notification !== before
+        return shown() !== before
+    }
+
+    @Test
+    fun `an alert has a complete group, so that Android leaves it alone`() {
+        val over = { notices.ended(alert.copy(endedAt = 3_000), byThisPhone = true, quietly = false) }
+        val seen = { notices.show(alert, acknowledged = true, insistent = false) }
+        for (after in listOf(seen, over)) {
+            notices.show(alert, acknowledged = false, insistent = false)
+            val summary = summaries().single().notification
+            assertEquals(shown().group, summary.group)
+            assertEquals("it makes no sound of its own", Notification.GROUP_ALERT_CHILDREN, summary.groupAlertBehavior)
+            assertNull(summary.fullScreenIntent)
+            after()
+            assertEquals("nothing is left behind", 0, summaries().size)
+        }
+        notices.showSealed(insistent = false)
+        assertEquals(shown().group, summaries().single().notification.group)
+    }
+
+    @Test
+    fun `when one alert is answered, the notification of the other begins to sound again`() {
+        val other = alert.copy(sosId = Ids.random())
+        val both = listOf(alert, other)
+        both.forEach { notices.show(it, acknowledged = false, insistent = true) }
+        val endings = listOf(
+            { notices.show(alert, acknowledged = true, insistent = true) },
+            { notices.ended(alert.copy(endedAt = 3_000), byThisPhone = true, quietly = false) },
+        )
+        for (answer in endings) {
+            notices.show(alert, acknowledged = false, insistent = true)
+            answer()
+            val before = shownFor(other.key).notification
+            val look = { notices.show(other, acknowledged = false, insistent = true) }
+            look()
+            assertTrue("Android would mute it this soon", shownFor(other.key).notification === before)
+            clock.advance(5_000)
+            look()
+            val again = shownFor(other.key).notification
+            assertTrue("it is posted again", again !== before)
+            assertEquals("and may sound", 0, again.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+            clock.advance(5_000)
+            look()
+            assertTrue("once is enough", shownFor(other.key).notification === again)
+        }
     }
 
     @Test
@@ -98,6 +151,7 @@ class AlertPhoneTest {
         val notice = shown()
         assertEquals(AlertNotices.CHANNEL, notice.channelId)
         assertTrue(notice.flags and Notification.FLAG_INSISTENT != 0)
+        assertTrue("another notice of ours may be showing", staysLoud(notice))
         assertEquals(UnlockActivity::class.java.name, shadowOf(notice.fullScreenIntent).savedIntent.component?.className)
         notices.hideSealed()
         assertEquals(0, manager.activeNotifications.size)
@@ -144,6 +198,7 @@ class AlertPhoneTest {
         assertFalse(notices.isShowing(alert.key))
         assertEquals(AlertNotices.CHANNEL_OVER, shown().channelId)
         assertEquals("Ended by Parent 2", shown().extras.getString(Notification.EXTRA_TEXT))
+        assertTrue(staysLoud(shown()))
     }
 
     @Test

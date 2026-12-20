@@ -12,6 +12,7 @@ import io.github.pbassill.homeward.contract.Receipt
 import io.github.pbassill.homeward.contract.fakes.FakeClock
 import io.github.pbassill.homeward.contract.fakes.FakeFamily
 import io.github.pbassill.homeward.contract.fakes.FakeStores
+import io.github.pbassill.homeward.contract.fakes.staysLoud
 import io.github.pbassill.homeward.core.encoding.Ids
 import io.github.pbassill.homeward.core.policy.Policy
 import io.github.pbassill.homeward.core.protocol.Address
@@ -148,10 +149,21 @@ class ParentLogicTest {
         messages.onMessage(incoming(Payload.Broadcast("Tea is ready", urgent = true)))
         messages.onMessage(incoming(Payload.Broadcast("Old news"), age = 3_600_000))
         val shown = notices.activeNotifications.associate { it.notification.extras.getString("android.text") to it.notification }
-        assertFalse(isSilent(shown.getValue("Tea is ready")))
+        assertTrue(staysLoud(shown.getValue("Tea is ready")))
         assertEquals("parent-urgent", shown.getValue("Tea is ready").channelId)
         assertEquals(Notification.VISIBILITY_PRIVATE, shown.getValue("Tea is ready").visibility)
         assertTrue(isSilent(shown.getValue("Old news")))
+    }
+
+    @Test
+    fun `a warning that has settled is announced, also next to another`() {
+        val messages = MessageNotices(context, family, clock, clock::now)
+        info.children.forEach { messages.onSettled(it, StatusProblem.RECOVERY_CODE_NOT_SAVED) }
+        messages.onSettled(info.children[0], StatusProblem.WEB_FILTER_UNCONFIRMED)
+        val shown = notices.activeNotifications.map { it.notification }
+        assertTrue(shown.size > 1)
+        assertTrue(shown.all(::staysLoud))
+        assertEquals("each on its own", shown.size, shown.map { it.group }.toSet().size)
     }
 
     @Test

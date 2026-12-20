@@ -9,6 +9,7 @@ import io.github.pbassill.homeward.contract.MediaItem
 import io.github.pbassill.homeward.contract.ReleaseResult
 import io.github.pbassill.homeward.contract.graph
 import io.github.pbassill.homeward.core.policy.Policy
+import io.github.pbassill.homeward.core.protocol.Address
 import io.github.pbassill.homeward.core.protocol.FilterState
 import io.github.pbassill.homeward.core.protocol.MediaTrack
 import io.github.pbassill.homeward.core.protocol.Payload
@@ -75,6 +76,8 @@ class ChildSetUp {
         val on = Policy(version = 2, updatedAt = now + 1)
         Handover.put("internet-off.json", parent.seal(Payload.SetPolicy(off), parent.child))
         Handover.put("internet-on.json", parent.seal(Payload.SetPolicy(on), parent.child))
+        Handover.put("message-1.json", parent.seal(Payload.Broadcast("Dinner is ready"), Address.CHILDREN))
+        Handover.put("message-2.json", parent.seal(Payload.Broadcast("Time to come in"), Address.CHILDREN))
         Handover.put("token", parent.token())
         coroutineContext.cancelChildren()
     }

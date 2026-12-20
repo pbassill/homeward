@@ -19,6 +19,7 @@ import io.github.pbassill.homeward.contract.FamilyChange
 import io.github.pbassill.homeward.contract.FamilyInfo
 import io.github.pbassill.homeward.contract.Graph
 import io.github.pbassill.homeward.contract.Notices
+import io.github.pbassill.homeward.contract.byItself
 import io.github.pbassill.homeward.contract.Peer
 import io.github.pbassill.homeward.core.protocol.Role
 import io.github.pbassill.homeward.parent.Times
@@ -101,6 +102,7 @@ class FamilyChangeNotices(private val app: Context, private val graph: Graph) {
                 .setShowWhen(true)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .byItself(key)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setContentIntent(open)
                 .build()

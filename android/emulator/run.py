@@ -38,6 +38,7 @@ SEGMENT_MILLIS = 10_000
 SOS_TYPES = 0x08 | 0x40 | 0x80  # location, camera, microphone
 ASKED_FOR = "ACCESS_FINE_LOCATION|ACCESS_BACKGROUND_LOCATION|CAMERA|RECORD_AUDIO|POST_NOTIFICATIONS|SEND_SMS"
 OUR_TUNNEL = "198.18.53.1"
+MUTED_AS_GROUP, MUTED_AS_SILENT = 1 << 10, 1 << 11  # MUTE_REASON_* in Android's NotificationAttentionHelper
 
 # These are the words on the screen: res/values/strings_child.xml and strings_parent.xml.
 CHILD_SOS = "SOS: I need help"
@@ -407,9 +408,13 @@ def as_a_parent(report, options, relay):
         shell("input keyevent KEYCODE_HOME")
         shell("input keyevent KEYCODE_SLEEP")
         report.need("The display is off and the phone is locked", until(30, is_dark))
-        relay.post(handover("token"), handover("sos-start.json"))
+        # For ten seconds after it was on the screen, an app may open another by itself. This one must be Android's doing.
+        time.sleep(12)
+        relay.post(handover("token"), handover("sos-start-1.json"))
         wake_and_answer(report)
+        answer_in_do_not_disturb(report, relay)
     finally:
+        shell("cmd notification set_dnd off")
         shell(f"locksettings clear --old {PIN}")
 
 
@@ -420,10 +425,46 @@ def siren_sounds():
     return bool(ours) and any(ours in line and all(w in line for w in wanted) for line in shell("dumpsys audio").splitlines())
 
 
-def wake_and_answer(report):
-    def alert_is_up():
-        return re.search(r"ResumedActivity.*AlertActivity", shell("dumpsys activity activities"))
+def alert_is_up():
+    """A screen can be the topmost one in the dark too."""
+    return not is_dark() and re.search(r"ResumedActivity.*AlertActivity", shell("dumpsys activity activities"))
 
+
+def opened_by_android():
+    """How often Android has opened Homeward's screen because a notification asked for it."""
+    return shell("logcat -b events -d -v raw -s sysui_fullscreen_notification").count(f"|{APP}|")
+
+
+def sounding_alert():
+    """Android has one sound for all notifications. This is the key of its owner, if that is an alert of Homeward."""
+    found = re.search(rf"mSoundNotificationKey=(\S*\|{re.escape(APP)}\|300\|\S*)", shell("dumpsys notification"))
+    return found and found[1]
+
+
+def answer(report):
+    button = find(ACKNOWLEDGE)
+    if report.check("The alert can be answered without the PIN", button, "there is no such button"):
+        shell(f"input tap {button[0]} {button[1]}")
+        report.check("Answering stops the siren", until(20, lambda: not siren_sounds()))
+
+
+def answer_in_do_not_disturb(report, relay):
+    report.part("A parent's phone: an alert in Do Not Disturb")
+    shell("cmd notification set_dnd priority")
+    shell("input keyevent KEYCODE_SLEEP")
+    report.need("The display is off again", until(30, is_dark))
+    before = sounding_alert()  # a sound that has run out still has its owner
+    relay.post(handover("token"), handover("sos-start-2.json"))
+    # Homeward cannot tell whether its siren is let through, so the notification has to sound as well.
+    ours = until(60, lambda: sounding_alert() not in (None, before) and sounding_alert())
+    report.check("The notification sounds by itself too", ours, ours)
+    report.check("The alert covers the lock screen", until(75, alert_is_up))
+    answer(report)
+    if ours:
+        report.check("Answering stops the sound of the notification", until(20, lambda: sounding_alert() != ours))
+
+
+def wake_and_answer(report):
     report.check("The siren sounds, on the alarm channel", until(60, siren_sounds))
     # Android's own interface may be starting again just now. Homeward asks for the screen every 20 to 25 seconds.
     if not report.check("The alert covers the lock screen", until(75, alert_is_up)):
@@ -442,18 +483,15 @@ def wake_and_answer(report):
             "dumpsys power",
             "dumpsys window policy",
         )
-    report.check("The display comes on", until(10, lambda: not is_dark()))
-    notice = shell("dumpsys notification --noredact")
-    report.check("The notification asks for the full screen", re.search(r"fullscreenIntent=PendingIntent", notice, re.I))
+    before = opened_by_android()
+    report.check("Android opened it, because the notification asked", before, before)
     shell("input keyevent KEYCODE_SLEEP")
     if report.check("The display can be turned off", until(10, is_dark)):
         # Nobody has answered yet.
         report.check("It comes on again by itself", until(75, lambda: not is_dark()))
         report.check("With the alert over the lock screen", until(10, alert_is_up))
-    button = find(ACKNOWLEDGE)
-    if report.check("The alert can be answered without the PIN", button, "there is no such button"):
-        shell(f"input tap {button[0]} {button[1]}")
-        report.check("Answering stops the siren", until(20, lambda: not siren_sounds()))
+        report.check("Android opened that too", opened_by_android() > before)
+    answer(report)
 
 
 def as_a_child(report, options, relay, reach):
@@ -475,6 +513,7 @@ def as_a_child(report, options, relay, reach):
     open_app()
     what_is_refused(report, options, reach)
     internet_on(report, reach)
+    messages(report, relay, token)
     relay.post(token, handover("internet-off.json"))
     internet_off(report, reach)
     recordings = sos_in_the_dark(report, relay, token)
@@ -510,6 +549,27 @@ def internet_on(report, reach):
     report.check("An ordinary name is found", found, "this needs the internet, and the family resolver")
     other = reach.ask("lookup", "one.one.one.one")
     report.check("The name of another resolver is not", other.startswith("refused:"), other)
+
+
+def alerts(channel):
+    """What Android decided about the sound of each notification on this channel: {its tag: why it was muted}."""
+    events = shell("logcat -b events -d -v raw -s notification_enqueue notification_alert")
+    ours = re.escape(APP)
+    tags = re.findall(rf",{ours},\d+,([^,]+),\d+,Notification\(channel={channel} ", events)
+    # The first time counts. The numbers are: vibrates, sounds, blinks, politeness, why not.
+    why = dict(reversed(re.findall(rf"\|{ours}\|\d+\|([^|,]+)\|\d+,\d+,\d+,\d+,-?\d+,(\d+)\]", events)))
+    return {tag: int(why[tag]) for tag in tags if tag in why}
+
+
+def messages(report, relay, token):
+    """Android 16 silences the second of two notifications that an app leaves loose."""
+    report.part("A child's phone: messages")
+    for number in (1, 2):
+        relay.post(token, handover(f"message-{number}.json"))
+        report.check(f"Message {number} is shown", until(30, lambda: len(alerts("child-messages")) == number))
+    muted = list(alerts("child-messages").values())
+    loud = [not why & (MUTED_AS_GROUP | MUTED_AS_SILENT) for why in muted]
+    report.check("Android silenced neither for being one of several", len(loud) == 2 and all(loud), muted)
 
 
 def internet_off(report, reach):

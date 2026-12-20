@@ -29,9 +29,11 @@ class ParentSetUp {
         assertEquals(1, graph.family.info.value?.children?.size)
 
         // A drill makes the same noise, and nothing on its screen leads to 999.
-        val sos = Payload.SosStart(Ids.random(), System.currentTimeMillis(), loc = null, drill = true)
+        for (number in 1..2) {
+            val sos = Payload.SosStart(Ids.random(), System.currentTimeMillis(), loc = null, drill = true)
+            Handover.put("sos-start-$number.json", child.seal(sos, Address.PARENTS))
+        }
         Handover.put("token", child.token())
-        Handover.put("sos-start.json", child.seal(sos, Address.PARENTS))
         coroutineContext.cancelChildren()
     }
 }

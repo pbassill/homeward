@@ -69,8 +69,9 @@ fun ChildHome(navigator: Navigator) {
     val name = family?.self?.name
     Page(if (name == null) stringResource(R.string.child_title) else stringResource(R.string.child_hello, name)) {
         if (sos?.drill == true) PracticeRunning { Sos.of(context, graph).engine.stopPractice() }
-        unseen(messages).forEach { NewMessage(it, family?.peer(it.from)?.name) }
+        // Above the messages, so that no number of them can push it off the screen.
         SosButton { context.startActivity(SosActivity.intent(context)) }
+        unseen(messages).forEach { NewMessage(it, family?.peer(it.from)?.name) }
         OkButton()
         InternetCard()
         if (link !is LinkState.Connected) Notice(stringResource(R.string.child_no_connection))
