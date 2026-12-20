@@ -1,4 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Text for sos/, location/ and child/. Begin each name with the package it belongs to. -->
 <resources>
+    <!-- SOS -->
+    <string name="sos_button">SOS</string>
+    <string name="sos_title">Do you need help?</string>
+    <string name="sos_text">Press and hold the button. Your parents will know you need help, and where you are. The screen will go dark.</string>
+    <string name="sos_button_description">SOS button. Press and hold it to tell your parents you need help.</string>
+    <string name="sos_button_action">Tell my parents I need help</string>
+    <string name="sos_drill_title">Practice</string>
+    <string name="sos_drill_text">This is only practice. Press and hold the button. Your parents will see that you are practising. The screen will go dark.</string>
+    <string name="sos_drill_button_description">Practice SOS button. Press and hold it to practise.</string>
+    <string name="sos_drill_button_action">Send a practice SOS</string>
+    <string name="sos_drill_real">I need real help</string>
+    <string name="sos_close">Go back</string>
+    <string name="sos_not_ready">SOS does not work on this phone. It works on a child\'s phone that is in a Homeward family.</string>
+    <string name="sos_tile">SOS</string>
+    <string name="sos_widget_description">A button for asking your parents for help</string>
+
+    <!-- Sent as a text message when the relay cannot be reached. Keep it short. -->
+    <string name="sos_text_real">SOS from %1$s. Homeward could not reach its server, so this is a text.</string>
+    <string name="sos_text_drill">PRACTICE ONLY: SOS from %1$s. Homeward could not reach its server, so this is a text.</string>
+    <string name="sos_text_a_child">a child\'s phone</string>
+    <string name="sos_text_place">Place at %1$s: %2$s, within %3$d m. Battery %4$d%%.</string>
+    <string name="sos_text_no_place">The phone does not know where it is.</string>
+
+    <!-- The child's screens -->
+    <string name="child_title">Hello</string>
+    <string name="child_hello">Hello, %1$s</string>
+    <string name="child_sos">SOS: I need help</string>
+    <string name="child_ok">I\'m OK</string>
+    <string name="child_ok_sent">Sent to your parents.</string>
+    <string name="child_ok_waiting">There is no connection right now. Your parents will be told as soon as there is.</string>
+    <string name="child_ok_failed">That did not work. Please try again.</string>
+    <string name="child_got_it">Got it</string>
+    <string name="child_from_parent">From a parent</string>
+    <string name="child_old_messages">Old messages</string>
+    <string name="child_practise">Practise SOS</string>
+    <string name="child_no_connection">This phone is not connected right now. It keeps trying by itself.</string>
+
+    <string name="child_internet_on">The internet is on</string>
+    <string name="child_internet_off">The internet is off</string>
+    <string name="child_internet_unknown">This phone does not know yet if the internet is on or off</string>
+    <string name="child_internet_off_today">It goes off at %1$s.</string>
+    <string name="child_internet_on_today">It comes back at %1$s.</string>
+    <string name="child_internet_off_tomorrow">It goes off tomorrow at %1$s.</string>
+    <string name="child_internet_on_tomorrow">It comes back tomorrow at %1$s.</string>
+    <string name="child_internet_off_later">It goes off on %1$s at %2$s.</string>
+    <string name="child_internet_on_later">It comes back on %1$s at %2$s.</string>
+
+    <string name="child_channel_messages">Messages from parents</string>
+    <string name="child_message_new">New message</string>
+    <string name="child_message_urgent">Important message</string>
 </resources>
