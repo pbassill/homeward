@@ -104,9 +104,11 @@ Enforced by the relay **and again by each receiver** against its own verified ro
 ### 4.3 Receiver checks, in order
 
 1. `from` is in the verified roster, and the signature verifies with that device's key.
+   `family` is ours, `from` is not this phone, and `to` covers it. If `from` is unknown, fetch the roster once and check again.
 2. The sender's role permits `to`, `key`, and the decrypted payload type (section 6).
 3. `id` has not been processed before. Keep processed ids for at least 30 days.
-4. Decrypt and parse.
+4. Decrypt and parse. If the key is not available yet, because the phone has not been unlocked since it
+   started, save the sealed envelope and finish these checks after the unlock.
 
 A wrong clock MUST NOT cause an SOS to be dropped. Show the relay's receive time beside `ts`
 when they differ by more than two minutes.
@@ -154,7 +156,7 @@ The plaintext is `{"t": "<type>", ...}`.
 | `t` | From | `to`, `retain` | Fields |
 | - | - | - | - |
 | `broadcast` | parent | `all`/`children`/device, `queue` | `text` (1-500 chars), `urgent` (bool) |
-| `broadcast.ack` | any | `parents`, `queue` | `ref` (envelope id) |
+| `broadcast.ack` | any | `parents`, `queue` | `ref` (envelope id), optional `seen` (bool; missing means true). `false`: the phone has saved the message. `true`: somebody has opened it |
 | `policy` | parent | child device, `latest:policy` | `policy` (section 7) |
 | `policy.copy` | parent | `parents`, `latest:policy.<h>` | `child` (device id), `policy`. Sent with every `policy` so the other parent sees it. `<h>` is the first 16 hex digits of SHA-256(child id text) |
 | `checkin` | child | `parents`, `queue` | `at`. The child pressed "I'm OK" with no SOS active |

@@ -1,0 +1,229 @@
+package io.github.pbassill.homeward.link
+
+import io.github.pbassill.homeward.core.crypto.P256
+import io.github.pbassill.homeward.core.crypto.Signatures
+import io.github.pbassill.homeward.core.encoding.B64u
+import io.github.pbassill.homeward.core.encoding.HomewardJson
+import io.github.pbassill.homeward.core.encoding.Ids
+import io.github.pbassill.homeward.core.protocol.Address
+import io.github.pbassill.homeward.core.protocol.Envelope
+import io.github.pbassill.homeward.core.protocol.Retain
+import io.github.pbassill.homeward.core.protocol.Roster
+import io.github.pbassill.homeward.core.protocol.SignedRoster
+import io.github.pbassill.homeward.core.protocol.authString
+import kotlinx.serialization.KSerializer
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockResponseBody
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
+import okio.BufferedSink
+import java.util.concurrent.LinkedBlockingQueue
+
+/**
+ * A small relay for one family that follows PROTOCOL 8 closely enough to test the phone against it. It
+ * checks session signatures. The real relay has tests of its own.
+ */
+class FakeRelay : Dispatcher(), AutoCloseable {
+    class Stored(val cursor: Long, val envelope: Envelope)
+    private class Join(var state: String = "waiting", var request: JoinRequest? = null)
+
+    private val server = MockWebServer()
+    private val sessions = mutableMapOf<String, String>()
+    private val challenges = mutableSetOf<String>()
+    private val joins = mutableMapOf<String, Join>()
+    private val streams = mutableListOf<Pair<String, LinkedBlockingQueue<String>>>()
+
+    var setupToken = "test-setup-token"
+    var roster: SignedRoster? = null
+    val envelopes = mutableListOf<Stored>()
+    val media = linkedMapOf<String, ByteArray>()
+    val requests = mutableListOf<String>()
+
+    /** Answers instead of the relay when it returns something. */
+    @Volatile
+    var interfere: (RecordedRequest) -> MockResponse? = { null }
+
+    val url: String get() = server.url("/").toString().trimEnd('/')
+
+    fun start(): FakeRelay = apply {
+        server.dispatcher = this
+        server.start()
+    }
+
+    override fun close() {
+        synchronized(this) { streams.forEach { it.second.add(END) } }
+        server.close()
+    }
+
+    @Synchronized
+    fun forgetSessions() = sessions.clear()
+
+    @Synchronized
+    fun endStreams() {
+        streams.forEach { it.second.add(END) }
+        streams.clear()
+    }
+
+    @Synchronized
+    fun streamCount() = streams.size
+
+    /** Stores and delivers, as if another phone had posted it. */
+    @Synchronized
+    fun deliver(envelope: Envelope, cursor: Long = (envelopes.maxOfOrNull { it.cursor } ?: 0) + 1): Long {
+        val live = envelope.retain == Retain.LIVE
+        if (!live) envelopes += Stored(cursor, envelope)
+        streams.filter { (device, _) -> isFor(envelope, device) }
+            .forEach { it.second.add(line(StreamLine("envelope", if (live) 0 else cursor, RECEIVED_AT, envelope))) }
+        return cursor
+    }
+
+    @Synchronized
+    fun sendLine(line: String) = streams.forEach { it.second.add(line) }
+
+    override fun dispatch(request: RecordedRequest): MockResponse {
+        val path = request.url.encodedPath.removePrefix("/v1/")
+        synchronized(this) { requests += "${request.method} $path" }
+        interfere(request)?.let { return it }
+        return synchronized(this) { answer(request, path.split('/')) }
+    }
+
+    private fun answer(request: RecordedRequest, path: List<String>): MockResponse {
+        val body = request.body?.utf8().orEmpty()
+        val token = request.headers["Authorization"]?.removePrefix("Bearer ")
+        val open = when {
+            path == listOf("auth", "challenge") -> {
+                val challenge = Ids.random() + Ids.random()
+                challenges += challenge
+                json(ChallengeReply.serializer(), ChallengeReply(challenge, 0))
+            }
+            path == listOf("auth", "session") -> openSession(HomewardJson.decodeFromString(SessionRequest.serializer(), body))
+            path == listOf("families") && token != setupToken -> refuse(401, "unauthorized")
+            path == listOf("families") && roster != null -> refuse(409, "exists")
+            path == listOf("families") -> {
+                roster = HomewardJson.decodeFromString(SignedRoster.serializer(), body)
+                MockResponse(code = 201)
+            }
+            path.getOrNull(2) == "request" -> answerJoin(path[1], HomewardJson.decodeFromString(JoinRequest.serializer(), body))
+            path.getOrNull(2) == "roster" -> joinRoster(path[1])
+            else -> null
+        }
+        if (open != null) return open
+        val device = sessions[token] ?: return refuse(401, "unauthorized")
+        return when {
+            path == listOf("roster") && request.method == "GET" -> json(SignedRoster.serializer(), checkNotNull(roster))
+            path == listOf("roster") -> putRoster(HomewardJson.decodeFromString(SignedRoster.serializer(), body))
+            path == listOf("joins") -> {
+                joins[HomewardJson.decodeFromString(CreateJoin.serializer(), body).joinId] = Join()
+                MockResponse(code = 201)
+            }
+            path[0] == "joins" -> {
+                val join = joins.getValue(path[1])
+                json(JoinStatus.serializer(), JoinStatus(join.state, join.request?.device, join.request?.signPub, join.request?.mac))
+            }
+            path == listOf("envelopes") -> {
+                val envelope = HomewardJson.decodeFromString(Envelope.serializer(), body)
+                val known = envelopes.firstOrNull { it.envelope.id == envelope.id }
+                json(Accepted.serializer(), Accepted(known?.cursor ?: deliver(envelope), RECEIVED_AT), 202)
+            }
+            path == listOf("stream") -> stream(device, checkNotNull(request.url.queryParameter("after")).toLong())
+            path[0] == "media" && request.method == "PUT" -> putMedia(path.drop(1), device, checkNotNull(request.body).toByteArray())
+            path[0] == "media" && path.size == 5 -> {
+                val frame = media[path.drop(1).joinToString("/")] ?: return refuse(404, "not_found")
+                MockResponse.Builder().body(okio.Buffer().write(frame)).build()
+            }
+            else -> refuse(404, "not_found")
+        }
+    }
+
+    private fun openSession(ask: SessionRequest): MockResponse {
+        val signPub = devices().firstOrNull { it.id == ask.device }?.signPub
+        val text = authString(ask.family, ask.device, ask.challenge).toByteArray()
+        val good = challenges.remove(ask.challenge) && signPub != null &&
+            Signatures.verify(P256.decodePublic(signPub), text, checkNotNull(B64u.decode(ask.sig)))
+        if (!good) return refuse(401, "unauthorized")
+        val token = Ids.random()
+        sessions[token] = ask.device
+        return json(SessionReply.serializer(), SessionReply(token, 0))
+    }
+
+    private fun answerJoin(joinId: String, request: JoinRequest): MockResponse {
+        val join = joins[joinId] ?: return refuse(404, "not_found")
+        if (join.request != null && join.request != request) return refuse(409, "join_used")
+        join.request = request
+        join.state = "requested"
+        return MockResponse(code = 202)
+    }
+
+    private fun joinRoster(joinId: String): MockResponse {
+        val device = joins[joinId]?.request?.device ?: return refuse(404, "not_found")
+        val now = checkNotNull(roster)
+        val listed = devices().any { it.id == device }
+        val reply = if (listed) JoinRoster(body = now.body, by = now.by, sig = now.sig) else JoinRoster(state = "waiting")
+        return json(JoinRoster.serializer(), reply)
+    }
+
+    private fun putRoster(next: SignedRoster): MockResponse {
+        if (next == roster) return MockResponse(code = 204)
+        if (versionOf(next) <= versionOf(checkNotNull(roster))) return refuse(409, "stale_roster")
+        roster = next
+        streams.forEach { it.second.add("""{"type":"roster"}""") }
+        return MockResponse(code = 204)
+    }
+
+    private fun putMedia(path: List<String>, device: String, frame: ByteArray): MockResponse {
+        val (sosId, track, seq) = path
+        val known = media.putIfAbsent("$sosId/$device/$track/$seq", frame)
+        return when {
+            known == null -> MockResponse(code = 201)
+            known.contentEquals(frame) -> MockResponse(code = 200)
+            else -> refuse(409, "segment_conflict")
+        }
+    }
+
+    private fun stream(device: String, after: Long): MockResponse {
+        val queue = LinkedBlockingQueue<String>()
+        queue.add("""{"type":"roster"}""")
+        envelopes.filter { it.cursor > after && isFor(it.envelope, device) }
+            .forEach { queue.add(line(StreamLine("envelope", it.cursor, RECEIVED_AT, it.envelope))) }
+        streams += device to queue
+        val body = object : MockResponseBody {
+            override val contentLength = -1L
+
+            override fun writeTo(sink: BufferedSink) {
+                sink.flush()
+                while (true) {
+                    val line = queue.take()
+                    if (line == END) return
+                    sink.writeUtf8(line).writeUtf8("\n").flush()
+                }
+            }
+        }
+        return MockResponse.Builder().addHeader("Connection", "close").body(body).onResponseEnd(SocketEffect.CloseSocket()).build()
+    }
+
+    private fun isFor(envelope: Envelope, device: String): Boolean {
+        val role = devices().firstOrNull { it.id == device }?.role ?: return false
+        return envelope.from != device && Address.covers(envelope.to, device, role)
+    }
+
+    private fun devices() = parse(checkNotNull(roster)).devices
+
+    private fun versionOf(roster: SignedRoster) = parse(roster).version
+
+    private fun parse(roster: SignedRoster) =
+        HomewardJson.decodeFromString(Roster.serializer(), checkNotNull(B64u.decode(roster.body)).decodeToString())
+
+    private fun line(line: StreamLine) = HomewardJson.encodeToString(StreamLine.serializer(), line)
+
+    companion object {
+        const val RECEIVED_AT = 1_760_000_005_000
+        private const val END = "end"
+
+        fun <T> json(serializer: KSerializer<T>, value: T, code: Int = 200) =
+            MockResponse(code = code, body = HomewardJson.encodeToString(serializer, value))
+
+        fun refuse(status: Int, code: String) = MockResponse(code = status, body = """{"error":"$code"}""")
+    }
+}

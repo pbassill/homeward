@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared text. Each team adds its own to strings_guard.xml, strings_child.xml or strings_parent.xml. -->
+<resources>
+    <string name="app_name" translatable="false">Homeward</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="done">Done</string>
+    <string name="working">Working on it…</string>
+    <string name="open_settings">Open settings</string>
+
+    <!-- The notification that is always there -->
+    <string name="channel_link">Homeward is running</string>
+    <string name="notice_child_title">Homeward manages this phone</string>
+    <string name="notice_parent_title">Homeward is running</string>
+    <string name="link_service_reason">Keeps a connection open to the family\'s own server, so that a child\'s SOS and messages between family phones arrive at once without any push service.</string>
+    <string name="link_connected">Connected</string>
+    <string name="link_connecting">Connecting…</string>
+    <string name="link_not_paired">Not in a family yet</string>
+    <string name="link_no_connection">No connection. Trying again by itself</string>
+    <string name="link_relay_error">The relay has a problem. Trying again by itself</string>
+    <string name="link_not_accepted">The relay does not accept this phone. It may have been removed from the family</string>
+
+    <string name="channel_waiting">Messages waiting for you to unlock</string>
+    <string name="waiting_title">Unlock this phone now</string>
+    <string name="waiting_text">Homeward has received something it cannot read until you unlock the phone. It could be an SOS.</string>
+
+    <!-- Child phone -->
+    <string name="managed_banner">This phone is managed by Homeward</string>
+    <string name="child_home_title">Hello</string>
+    <string name="child_home_text">Your parents use Homeward to look after this phone.</string>
+    <string name="child_home_problems">Something on this phone needs a parent to look at it.</string>
+    <string name="admin_description">Lets parents set internet times and allowed websites, and keeps the SOS working.</string>
+
+    <!-- Set-up -->
+    <string name="setup_title">Welcome to Homeward</string>
+    <string name="setup_text">If another parent has already started a family, join it. If this is the first phone, start a new one.</string>
+    <string name="setup_join">Join a family</string>
+    <string name="setup_create">Start a new family</string>
+    <string name="create_title">Start a family</string>
+    <string name="create_text">You need the address of your relay, and the setup token you gave it. This phone will be a parent phone.</string>
+    <string name="create_address">Relay address, such as relay.example.org</string>
+    <string name="create_token">Setup token</string>
+    <string name="create_name">Name for this phone, such as Parent 1</string>
+    <string name="create_button">Start family</string>
+    <string name="join_title">Join a family</string>
+    <string name="join_text">On a parent phone that is already in the family, open Family and choose Add a phone. Then point this phone at the code.</string>
+    <string name="join_working">Joining. Keep both phones open…</string>
+    <string name="join_again">Scan again</string>
+    <string name="scan_needs_camera">Homeward needs the camera to scan the code.</string>
+    <string name="scan_camera_failed">The camera did not start. Close any other app that is using it, then go back and try again.</string>
+
+    <!-- Family -->
+    <string name="family_title">Family</string>
+    <string name="connection">Connection</string>
+    <string name="relay">Relay</string>
+    <string name="this_phone">This phone</string>
+    <string name="other_phones">Other phones</string>
+    <string name="no_other_phones">None yet. Add the other parent\'s phone first, so that you are never the only one who gets an alert.</string>
+    <string name="role_child">Child</string>
+    <string name="role_parent">Parent</string>
+    <string name="last_heard">Last heard from</string>
+    <string name="never">Not yet</string>
+    <string name="name_unknown">Name not available</string>
+    <string name="add_phone_title">Add a phone</string>
+    <string name="add_phone_child">A child\'s phone</string>
+    <string name="add_phone_parent">A parent\'s phone</string>
+    <string name="add_phone_child_first">Prepare the child\'s phone with a computer first, as the set-up guide describes.</string>
+    <string name="add_phone_name">Name for the new phone</string>
+    <string name="add_phone_show">Show the code</string>
+    <string name="add_phone_preparing">Preparing a code…</string>
+    <string name="add_phone_scan">On the new phone, open Homeward, choose Join a family, and scan this code.</string>
+    <string name="add_phone_code_description">Pairing code for the new phone</string>
+    <string name="add_phone_secret">Anyone who photographs this code can join your family. Show it only to the new phone. It works once, for ten minutes.</string>
+    <string name="add_phone_done">%1$s is now in the family.</string>
+    <string name="add_phone_again">Make a new code</string>
+    <string name="remove">Remove</string>
+    <string name="remove_title">Remove %1$s?</string>
+    <string name="remove_text">It will stop sending and receiving. This does not undo the controls on a child\'s phone: do that on the phone itself, with the recovery code.\n\nIf the phone was lost or stolen, its thief may know your family\'s key. To be safe, set up a new family and pair every phone again.</string>
+    <string name="leave">Leave the family</string>
+    <string name="leave_title">Leave the family?</string>
+    <string name="leave_text">This phone will forget its messages, alerts and keys, and will get no more alerts. Remove it on the other parent\'s phone as well.</string>
+    <string name="leave_last_text">This is the only parent phone. If it leaves, nobody will receive an SOS, and nobody can change the rules on the children\'s phones. Add another parent first.</string>
+
+    <!-- What went wrong -->
+    <string name="error_bad_relay_address">That is not a relay address. It should look like relay.example.org.</string>
+    <string name="error_bad_code">That is not a Homeward code.</string>
+    <string name="error_code_expired">The code has run out or has been used. Make a new one on the parent phone.</string>
+    <string name="error_already_paired">This phone is already in a family.</string>
+    <string name="error_not_device_owner">This phone is not ready to be a child\'s phone. Connect it to a computer and follow the set-up guide first.</string>
+    <string name="error_offline">Homeward could not reach the relay. Check the connection and the address, then try again.</string>
+    <string name="error_wrong_setup_token">The relay did not accept the setup token. Check it on the relay.</string>
+    <string name="error_relay_refused">The relay refused. Check that it is up to date, then try again.</string>
+    <string name="error_wrong_phone">A different phone answered, without having seen the code. It was not added. Make a new code and try again.</string>
+    <string name="error_bad_roster">The list of phones from the relay did not pass its check, so nothing was changed.</string>
+    <string name="error_too_many_phones">The family already has as many phones as it can.</string>
+    <string name="error_not_allowed">This phone cannot do that now.</string>
+    <string name="error_bad_name">Choose a name of 1 to 40 characters.</string>
+    <string name="error_storage">This phone could not save the keys. Free some space, restart it, then try again.</string>
+</resources>
