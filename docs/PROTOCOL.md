@@ -18,6 +18,8 @@ vectors in `testdata/vectors.json`.
 ## 2. Encoding rules
 
 - Binary values in JSON are base64url **without padding** (`b64u`).
+  Each value has exactly one spelling: unused trailing bits are zero, and there are no line breaks.
+  Reject anything else. Some decoders accept both silently.
 - Times are integer Unix milliseconds, UTC.
 - IDs are 16 random bytes as `b64u` (22 characters), matching `^[A-Za-z0-9_-]{22}$`.
 - Public keys are the 65-byte uncompressed P-256 point (`0x04 || X || Y`) as `b64u`.
@@ -77,13 +79,18 @@ homeward-env-v1 \n id \n family \n from \n to \n retain \n ts \n key \n epk
 
 **Signed string**: `header \n nonce \n b64u(SHA-256(raw ct bytes))`
 
-`slot` matches `^[a-z0-9._-]{1,64}$`. `ct` is at most 64 KiB raw.
+`slot` matches `^[a-z0-9._-]{1,64}$`. `ct` is at most 64 KiB raw, and at most 4 KiB from a child.
 
 ### 4.1 Retention
 
 - `queue`: stored until it expires (default 7 days) and delivered to every recipient.
 - `latest:<slot>`: stored, replacing the same sender's previous envelope with the same `to` and slot.
 - `live`: delivered only to phones connected now. Never stored.
+
+`latest` envelopes do not expire. When a device leaves the roster, or its key or role changes, the relay
+drops every stored envelope it sent, `queue` ones included, because receivers must reject them (section
+4.3, check 1). It also drops what is addressed to a device that left. `live` envelopes are not
+remembered, so a retry may arrive twice.
 
 ### 4.2 Who may send what
 
@@ -134,6 +141,7 @@ relay has no need for them.
 - **First roster on the relay**: `by` must be a parent in that same roster, and the request must
   carry the operator's setup token.
 - A roster MUST contain at least one parent, at most 16 devices, and no duplicate ids or keys.
+  `body` is at most 32 KiB decoded, and `nameCt` at most 1 KiB.
 - A device absent from the new roster is removed: the relay ends its sessions at once.
 
 Removing a phone does not rotate `F`. The app MUST tell the parent to re-pair everyone if a phone
@@ -213,7 +221,7 @@ TLS is required in front of the relay; the app refuses plain `http` except to lo
 ### 8.1 Sessions
 
 - `POST /auth/challenge` `{"family","device"}` → `{"challenge": "<b64u 32 bytes>", "expiresAt"}`.
-  Valid for 60 seconds, single use. The response is the same whether or not the device exists.
+  Valid for 60 seconds, single use. The response does not say whether the device exists.
 - `POST /auth/session` `{"family","device","challenge","sig"}` → `{"token","expiresAt"}`.
   Signed string: `homeward-auth-v1 \n family \n device \n challenge`. Tokens last one hour.
 
@@ -223,12 +231,15 @@ Everything below needs `Authorization: Bearer <token>` unless marked.
 
 - `POST /families` *(setup token as the bearer)* body: signed roster → `201`. `409` if it exists.
 - `GET /roster` → signed roster. `PUT /roster` *(parent)* → `204`; `409` if the version is stale.
+  Sending the current roster again, byte for byte, is `204`. If the relay holds an older roster than a
+  parent does (it was restored from a backup), the parent SHOULD `PUT` its own again.
 - `POST /joins` *(parent)* `{"joinId"}` → `201`. Expires in 10 minutes.
 - `POST /joins/{joinId}/request` *(no session)* `{"device","signPub","mac"}` → `202`. Accepted once.
+  The same request repeated word for word is `202` again; any other is `409`.
 - `GET /joins/{joinId}` *(parent who created it)* → `{"state":"waiting"}` or
   `{"state":"requested","device","signPub","mac"}`.
 - `GET /joins/{joinId}/roster` *(no session)* → `{"state":"waiting"}`, or the signed roster once the
-  requested device is in it.
+  requested device is in it with the requested `signPub`.
 
 **Pairing QR code**: `homeward:` followed by `b64u` of UTF-8 JSON:
 
@@ -248,12 +259,24 @@ in person, with screenshots disabled.
 
 - `POST /envelopes` body: envelope → `202 {"cursor": 42, "receivedAt"}`.
   Posting an `id` already stored returns the original result, so retries are safe.
+  This also holds after the envelope was replaced or has expired, for 30 days. An `id` used by another
+  device is `409`.
 - `GET /envelopes?after=<cursor>&limit=<1-200>` → `{"items":[{"cursor","receivedAt","envelope"}], "next"}`
+  Pass `next` as the following `after`. Only an empty `items` means there is nothing more.
 - `GET /stream?after=<cursor>` → `application/x-ndjson`, held open. One JSON object per line:
   `{"type":"envelope","cursor","receivedAt","envelope"}`, `{"type":"roster"}` (fetch the roster again),
   `{"type":"join","joinId"}`, `{"type":"ping"}` at least every 50 seconds.
-  Stored items after `cursor` come first, then new ones. `live` envelopes have `cursor` 0.
+  Stored items after `cursor` come in order, then new ones. `live` envelopes have `cursor` 0 and may arrive
+  between stored ones.
   A newer stream from the same device closes the older one.
+  Every stream starts with `{"type":"roster"}`, because the roster may have changed while the phone was
+  offline. `join` events the parent may have missed are repeated then. A stream may outlive its token.
+
+Cursors and media indexes are 64-bit integers. They rise but are not consecutive: the relay derives
+them from its clock, so that they keep rising when it is restored from a backup. If `after` is above
+every cursor the relay has used, it starts again from the beginning. A phone MUST therefore adopt
+the cursor of each stored envelope even if it is lower (never the 0 of a live one), and rely on check 3
+of section 4.3 against repeats.
 
 A sender does not receive its own envelopes.
 
@@ -270,9 +293,22 @@ Signed string: that, then `\n nonce(b64u) \n b64u(SHA-256(ciphertext))`.
 `track` is `av` (MP4, H.264 + AAC), `audio` (AAC in MP4) or `photo` (JPEG). `seq` counts from 0 per track.
 
 - `PUT /media/{sosId}/{track}/{seq}` *(child)*, header `X-Homeward-Started-At`,
-  `application/octet-stream`, at most 16 MiB → `201`; `200` if that segment is already stored.
+  `application/octet-stream`, at most 16 MiB → `201`; `200` if this very segment (same started-at and
+  ciphertext) is already stored; `409` `segment_conflict` if a different one is stored under that number.
+  `seq` is bound into the seal, and a child's phone cannot open what it has sealed, so a sealed segment
+  cannot be renumbered. The phone therefore MUST save the next `seq` before it seals a segment, and go on
+  from there when the app is restarted. A `409` means it did not. It MUST NOT treat that segment as
+  stored, MUST seal later ones under a higher `seq`, and seals this one again if it still has the recording.
+  A newer upload of the same segment ends an older one still in progress.
+- `GET /media?after=<index>` *(parent)* →
+  `{"items":[{"index","sosId","device","segments","bytes","receivedAt"}], "next"}`
+  Everything stored, one item per SOS and phone, paged like envelopes. `index` and `receivedAt` are those of
+  its first segment. Parents need it to find recordings that no alert mentioned.
+- `DELETE /media?device=<deviceId>` *(parent)* → `204`. Deletes every recording from that phone, which may
+  have left the roster.
 - `GET /media/{sosId}?after=<index>` *(parent)* →
   `{"items":[{"index","device","track","seq","startedAt","size"}], "next"}`
+  Paged like envelopes.
 - `GET /media/{sosId}/{device}/{track}/{seq}` *(parent)* → the bytes.
 - `DELETE /media/{sosId}` *(parent)* → `204`.
 
@@ -280,10 +316,23 @@ Default retention is 30 days.
 
 ### 8.5 Health
 
-- `GET /healthz` *(no session, not under `/v1`)* → `200 ok`.
+- `GET /healthz` *(no session, not under `/v1`)* → `200 ok`, or `503` while the relay cannot write to disk.
 
 ### 8.6 Limits
 
 The relay MUST rate-limit unauthenticated endpoints per address, cap stored bytes per family, and
 never reject `sos.*` traffic on a per-device rate limit that ordinary traffic has used up. Because it
 cannot read payload types, it reserves separate headroom for `retain: "queue"` envelopes and media.
+
+It also limits the bytes of `queue` envelopes from each child over time, at a level that `sos.*` traffic does
+not reach, and lets a device that is in a roster log in when others at its address have used up the limit.
+
+A request over a rate limit gets `429` with `Retry-After`. One that does not fit the storage cap or the disk
+gets `507` `storage_full`. One that did not arrive whole gets `408`. A phone keeps an SOS envelope or media
+segment until the relay has accepted it, and tries again after a network failure, `401` (log in first),
+`408`, `429` and every `5xx`.
+
+No phone can use more than half of the space for media, and each child in the roster keeps a part that no
+other phone can use. The recordings of a removed phone still count until a parent deletes them.
+To make room for queue envelopes, the relay may drop old envelopes that can only be broadcasts (from a
+parent, `queue`, to `all` or `children`). It never drops media before its retention ends.

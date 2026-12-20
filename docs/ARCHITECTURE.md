@@ -144,6 +144,20 @@ Every fix carries accuracy, age and battery.
 - Doze exemption on all phones, through `adb shell dumpsys deviceidle whitelist +<package>` or the prompt.
 - Certificate validation is the platform's. `http` is refused outside debug builds.
 
+**Rules the relay relies on** (PROTOCOL 8.3-8.6; each prevents a lost SOS)
+
+- A child's envelope ciphertext is at most 4 KiB.
+- Save the next media `seq` **before** sealing the segment, and carry on from it after a restart. Never reuse
+  one. The relay answers `409 segment_conflict` to a different recording under a used number.
+- Retry SOS envelopes and media after a network failure, 401 (log in again), 408, 429 and every 5xx,
+  including 507. Delete the phone's copy only on 200 or 201 for media, or 202 for envelopes. Never treat
+  an unexpected status as "done".
+- Adopt the cursor of each stored envelope even if it is lower than the last; never the 0 of a `live` one.
+- A parent whose roster is newer than the relay's sends it again.
+- Parents need a "Stored recordings" screen (`GET /media`, `DELETE /media/{sosId}`, `DELETE /media?device=`). Show
+  the list before deleting by phone: it also removes that phone's genuine recordings.
+- A newly paired phone receives broadcasts up to 7 days old: show them, but do not sound an alert.
+
 ## 7. Storage and reboot
 
 | Where | What |

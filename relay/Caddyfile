@@ -1,0 +1,15 @@
+# Caddy gets and renews the certificate for this name by itself.
+{$HOMEWARD_DOMAIN} {
+	request_body {
+		max_size 17MB # a media segment is at most 16 MiB
+	}
+	reverse_proxy relay:8787 {
+		# Pass every line of the event stream on at once.
+		flush_interval -1
+		transport http {
+			# Shorter than the relay's own 120 s, so that Caddy never reuses a connection
+			# the relay is just closing.
+			keepalive 60s
+		}
+	}
+}

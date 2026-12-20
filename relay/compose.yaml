@@ -1,0 +1,57 @@
+name: homeward
+
+services:
+  relay:
+    build: .
+    image: homeward-relay:local
+    restart: unless-stopped
+    environment:
+      HOMEWARD_LISTEN: 0.0.0.0:8787
+      HOMEWARD_DATA: /data
+      HOMEWARD_SETUP_TOKEN: ${HOMEWARD_SETUP_TOKEN:-}
+      HOMEWARD_RETENTION_DAYS: ${HOMEWARD_RETENTION_DAYS:-30}
+      HOMEWARD_QUEUE_DAYS: ${HOMEWARD_QUEUE_DAYS:-7}
+      HOMEWARD_MAX_BYTES: ${HOMEWARD_MAX_BYTES:-5368709120}
+      # Safe because only Caddy can reach the relay.
+      HOMEWARD_TRUST_PROXY: "true"
+    volumes:
+      - relay-data:/data
+    networks: [backend]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 15s
+    logging: &logging
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [relay]
+    environment:
+      HOMEWARD_DOMAIN: ${HOMEWARD_DOMAIN:?set HOMEWARD_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [frontend, backend]
+    logging: *logging
+
+networks:
+  # Without IPv6 here, Docker passes IPv6 connections through a proxy of its own. Caddy would
+  # then see one address for all of them, and one stranger could use up the login limit for
+  # every phone. Needs Docker Engine 27 or newer; see "Check IPv6" in the README.
+  frontend:
+    enable_ipv6: true
+  backend:
+    internal: true # the relay never needs to call out
+
+volumes:
+  relay-data:
+  caddy-data:
+  caddy-config:
