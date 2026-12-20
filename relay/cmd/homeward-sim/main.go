@@ -39,10 +39,7 @@ func main() {
 	defer cancel()
 	s := &sim{ctx: ctx, url: strings.TrimRight(*url, "/"), token: token, hc: &http.Client{}, http1: *http1}
 	if *http1 {
-		tr := http.DefaultTransport.(*http.Transport).Clone()
-		tr.Protocols = new(http.Protocols)
-		tr.Protocols.SetHTTP1(true)
-		s.hc.Transport = tr
+		s.hc.Transport = http1Transport()
 	}
 	err := error(nil)
 	if *resume != "" {
