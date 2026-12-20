@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -41,6 +42,7 @@ type rig struct {
 	dir            string
 	cfg            Config
 	opt            store.Options
+	readTimeout    time.Duration // 0 means 30 s; net/http reads it while serving, so set it before start
 	clock          *clock
 	st             *store.Store
 	srv            *Server
@@ -104,7 +106,7 @@ func (r *rig) start() {
 	r.st = st
 	r.srv = New(st, r.cfg)
 	r.ts = httptest.NewUnstartedServer(r.srv.Handler())
-	r.ts.Config.ReadTimeout = 30 * time.Second
+	r.ts.Config.ReadTimeout = cmp.Or(r.readTimeout, 30*time.Second)
 	r.ts.Config.WriteTimeout = 30 * time.Second
 	r.ts.Start()
 }
@@ -921,8 +923,10 @@ func TestMediaSizeCap(t *testing.T) {
 
 // TestMediaStall checks that a trickle is accepted and a stall is not.
 func TestMediaStall(t *testing.T) {
-	r := newRig(t, func(r *rig) { r.cfg.StallTimeout = 400 * time.Millisecond })
-	r.ts.Config.ReadTimeout = 300 * time.Millisecond // shorter than the whole upload
+	r := newRig(t, func(r *rig) {
+		r.cfg.StallTimeout = 400 * time.Millisecond
+		r.readTimeout = 300 * time.Millisecond // shorter than the whole upload
+	})
 	sos := protocol.NewID()
 	frame, err := r.c1.SealMedia(sos, "audio", 0, 9, make([]byte, 1000))
 	r.check(err)
